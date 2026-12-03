@@ -11,7 +11,7 @@ import NominaPanel from "./NominaPanel";
 import POS from "./POS";
 import Historial from "./Historial";
 import Checador from "./Checador";
-import { FONT_BODY, FONT_DISPLAY } from "./Landing";
+import { FONT_BODY, FONT_DISPLAY, useLogo } from "./Landing";
 import { esVenta, totalDe, sinEmoji } from "./pedidos";
 
 // ─── Re-exportamos Admin envuelto en TenantProvider ──────────────────
@@ -496,6 +496,7 @@ function Dashboard({ empleado, onLogout }) {
   const [vistaPedidos,setVistaPedidos]=useState("grid"); // "grid" | "tablero"
   const stablePlayBeep = useCallback(playNewOrderBeep, []); // eslint-disable-line react-hooks/exhaustive-deps
   const { colors: G, brand, isSuspended: tenantSuspended } = useTenantConfig();
+  const logo = useLogo();
 
   useNewOrderAlert(pedidos, stablePlayBeep);
 
@@ -577,11 +578,18 @@ function Dashboard({ empleado, onLogout }) {
         <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",padding:"8px 16px",gap:10,
           borderBottom:`1px solid #34302a44`}}>
           {/* Marca */}
-          <div style={{display:"flex",alignItems:"baseline",gap:6}}>
-            <p style={{color:G.gold,fontFamily:FONT_DISPLAY,fontSize:22,fontWeight:700,
-              margin:0,letterSpacing:2,whiteSpace:"nowrap"}}>
-              {(brand?.nombre || "PANEL").toUpperCase()}
-            </p>
+          <div style={{display:"flex",alignItems:"center",gap:8}}>
+            {logo ? (
+              <img src={logo} alt={brand?.nombre || "Panel"} style={{
+                height:34, width:"auto", maxWidth:130, objectFit:"contain", display:"block",
+                filter:"drop-shadow(0 2px 8px rgba(194,142,67,.28))",
+              }} />
+            ) : (
+              <p style={{color:G.gold,fontFamily:FONT_DISPLAY,fontSize:22,fontWeight:700,
+                margin:0,letterSpacing:2,whiteSpace:"nowrap"}}>
+                {(brand?.nombre || "PANEL").toUpperCase()}
+              </p>
+            )}
             <span style={{color:"#b9b0a0",fontSize:9,fontWeight:700,letterSpacing:1.5}}>ADMIN</span>
             <span style={{background:"#ffffff0e",color:"#b9b0a0",borderRadius:5,
               padding:"1px 6px",fontSize:9,fontWeight:700,border:"1px solid #34302a"}}>

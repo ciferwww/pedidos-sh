@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { onSnapshot, addDoc, getDoc, serverTimestamp } from "firebase/firestore";
-import { useTenant } from "./TenantContext";
-import { FONT_DISPLAY, FONT_BODY, FoodImg } from "./Landing";
+import { useTenant, useTenantConfig } from "./TenantContext";
+import { FONT_DISPLAY, FONT_BODY, FoodImg, useLogo, LOGO_FLAMA } from "./Landing";
 import Checador from "./Checador";
 import {
   PROTEINS_SUSHI, PROTEINS_BURGER, PROTEINS_PLAT, SAUCES_BONELESS, SAUCES_ROLL, SUSHI_EXTRAS,
@@ -33,8 +33,36 @@ const css = (G) => `
   .pos-root button, .pos-root input, .pos-root textarea { font-family:inherit; }
   .pos-root button:focus-visible { outline:2px solid ${G.gold}; outline-offset:2px; }
   .pos-menu { overflow-y:auto; min-height:0; }
-  .pos-bar { position:sticky; top:0; z-index:5; background:rgba(248,245,239,.94); backdrop-filter:blur(8px); border-bottom:1px solid ${G.divider}; padding:12px 16px; transition:box-shadow .3s; }
-  .pos-cats { display:flex; gap:8px; overflow-x:auto; padding:10px 0 2px; scrollbar-width:none; }
+  .pos-bar { position:sticky; top:0; z-index:10; box-shadow:0 8px 24px rgba(10,10,10,.08); }
+  .pos-hero { position:relative; overflow:hidden; padding:14px 18px; color:#fff;
+    background:linear-gradient(135deg,${G.dark} 0%,#1d1710 60%,#2e2010 100%);
+    border-bottom:2.5px solid ${G.gold}; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+  .pos-hero::before { content:""; position:absolute; width:260px; height:260px; border-radius:50%; filter:blur(55px);
+    background:rgba(226,188,126,.22); top:-140px; left:-60px; pointer-events:none; animation:posDrift 12s ease-in-out infinite alternate; }
+  .pos-hero::after { content:""; position:absolute; width:190px; height:190px; border-radius:50%;
+    border:1.5px solid rgba(226,188,126,.2); right:-50px; top:-70px; pointer-events:none; animation:posFloat 10s ease-in-out infinite; }
+  .pos-brand-wrap { position:relative; z-index:1; display:flex; align-items:center; gap:12px; }
+  .pos-hero-logo { height:46px; width:auto; max-width:165px; object-fit:contain; display:block;
+    filter:drop-shadow(0 6px 18px rgba(194,142,67,.35)); transition:transform .3s ease; }
+  .pos-brand-wrap:hover .pos-hero-logo { transform:scale(1.04); }
+  .pos-live-pill { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px;
+    background:rgba(255,255,255,.08); border:1px solid rgba(226,188,126,.28); font-size:11px; color:#ece8df; font-weight:600; }
+  .pos-live-dot { width:7px; height:7px; border-radius:50%; background:#7be3a0; animation:posBlink 1.8s ease-in-out infinite; }
+  .pos-hero-actions { position:relative; z-index:1; display:flex; flex-wrap:wrap; align-items:center; gap:8px; flex:1 1 320px; justify-content:flex-end; }
+  .pos-search-wrap { position:relative; flex:1 1 200px; max-width:300px; }
+  .pos-search { width:100%; box-sizing:border-box; padding:9px 32px 9px 13px; border-radius:999px;
+    border:1px solid rgba(226,188,126,.35); background:rgba(255,255,255,.09); color:#fff; font-size:13px;
+    transition:border-color .2s, background .2s, box-shadow .2s; }
+  .pos-search::placeholder { color:#c9bfa9; }
+  .pos-search:focus { outline:none; border-color:${G.goldLight}; background:rgba(255,255,255,.15); box-shadow:0 0 0 3px rgba(226,188,126,.22); }
+  .pos-hero-btn { padding:9px 15px; border-radius:999px; cursor:pointer; font-size:12.5px; font-weight:700; white-space:nowrap;
+    transition:transform .2s cubic-bezier(.2,.7,.2,1), box-shadow .2s, filter .2s, background .2s; }
+  .pos-hero-btn:hover { transform:translateY(-2px); filter:brightness(1.08); }
+  .pos-hero-btn:active { transform:scale(.96); }
+  .pos-hero-btn.gold { background:linear-gradient(135deg,${G.gold},${G.goldLight}); color:${G.dark}; border:none; box-shadow:0 4px 16px rgba(194,142,67,.35); }
+  .pos-hero-btn.ghost { background:rgba(255,255,255,.08); color:${G.goldLight}; border:1px solid rgba(226,188,126,.45); }
+  .pos-cats-wrap { background:rgba(248,245,239,.95); backdrop-filter:blur(8px); border-bottom:1px solid ${G.divider}; padding:9px 16px; }
+  .pos-cats { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; }
   .pos-pill { padding:9px 16px; border-radius:22px; cursor:pointer; white-space:nowrap; font-weight:600; font-size:13px;
     border:1.5px solid ${G.divider}; background:#fff; color:${G.textSub};
     transition:transform .22s cubic-bezier(.2,.7,.2,1), background .22s, border-color .22s, color .22s, box-shadow .22s; }
@@ -99,6 +127,7 @@ const css = (G) => `
   @keyframes posShine { 0%{left:-60%} 55%,100%{left:130%} }
   @keyframes posSlide { 0%,100%{background-position:0% 50%} 50%{background-position:100% 50%} }
   @keyframes posDrift { from{transform:translate(0,0) scale(1)} to{transform:translate(-25px,18px) scale(1.15)} }
+  @keyframes posFloat { 0%,100%{transform:translateY(0) rotate(0)} 50%{transform:translateY(10px) rotate(8deg)} }
   @keyframes posBlink { 0%,100%{opacity:1} 50%{opacity:.35} }
   @media (max-width:859px) {
     .pos-root { display:block; }
@@ -253,6 +282,9 @@ const aArticulo = (i) => ({
 
 export default function POS({ onPedidoCreado, G }) {
   const { db, colRef, configDocRef, tenantId, playAddToCart } = useTenant();
+  const { brand } = useTenantConfig();
+  const logo = useLogo();
+  const nombreNegocio = brand?.nombre || "Shekinah";
   const isMobile = useIsMobile();
   const rootRef = useRef(null);
   const enviando = useRef(false);
@@ -382,18 +414,64 @@ export default function POS({ onPedidoCreado, G }) {
 
       <div className="pos-menu">
         <div className="pos-bar">
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <input className="pos-input" style={{ flex: "1 1 180px", width: "auto" }} value={busqueda} onChange={e => setBusqueda(e.target.value)}
-              placeholder="Buscar en todo el menú" />
-            <button id="btn-checador" onClick={() => setVerChecador(true)} className="pos-pill"
-              style={{ background: G.dark, borderColor: G.dark, color: G.goldLight }}>Checador</button>
-            <button id="btn-open-wa-modal" onClick={() => setVerWA(true)} className="pos-pill">Pedido WhatsApp</button>
+          <div className="pos-hero">
+            <div className="pos-brand-wrap">
+              <img
+                src={logo || LOGO_FLAMA}
+                alt={nombreNegocio}
+                className="pos-hero-logo"
+              />
+              <div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <span style={{ fontFamily: FONT_DISPLAY, fontSize: 23, fontWeight: 700, color: G.goldLight, letterSpacing: .6, lineHeight: 1 }}>
+                    Punto de Venta
+                  </span>
+                  <span className="pos-live-pill">
+                    <span className="pos-live-dot" aria-hidden="true" />
+                    Caja activa · {productos.length} platillos
+                  </span>
+                </div>
+                <p style={{ margin: "3px 0 0", fontSize: 11.5, color: "#c9bfa9" }}>
+                  {nombreNegocio} · Selecciona productos para armar el ticket
+                </p>
+              </div>
+            </div>
+
+            <div className="pos-hero-actions">
+              <div className="pos-search-wrap">
+                <input
+                  className="pos-search"
+                  value={busqueda}
+                  onChange={e => setBusqueda(e.target.value)}
+                  placeholder="Buscar en todo el menú…"
+                />
+                {busqueda && (
+                  <button
+                    type="button"
+                    aria-label="Limpiar búsqueda"
+                    onClick={() => setBusqueda("")}
+                    style={{
+                      position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)",
+                      background: "none", border: "none", color: "#e6dfcf", fontSize: 13, cursor: "pointer", padding: 2,
+                    }}>✕</button>
+                )}
+              </div>
+              <button id="btn-checador" onClick={() => setVerChecador(true)} className="pos-hero-btn gold">
+                Checador
+              </button>
+              <button id="btn-open-wa-modal" onClick={() => setVerWA(true)} className="pos-hero-btn ghost">
+                Pedido WhatsApp
+              </button>
+            </div>
           </div>
-          <div className="pos-cats">
-            {categorias.map(c => (
-              <Pill key={c} id={`pos-tab-${c}`} on={!q && actual === c}
-                onClick={() => { setCat(c); setBusqueda(""); }}>{c === COMBOS ? "Combos" : c}</Pill>
-            ))}
+
+          <div className="pos-cats-wrap">
+            <div className="pos-cats">
+              {categorias.map(c => (
+                <Pill key={c} id={`pos-tab-${c}`} on={!q && actual === c}
+                  onClick={() => { setCat(c); setBusqueda(""); }}>{c === COMBOS ? "Combos" : c}</Pill>
+              ))}
+            </div>
           </div>
         </div>
 
