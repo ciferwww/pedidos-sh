@@ -1,12 +1,12 @@
 import { useState, useEffect } from "react";
-import { query, where, getDocs } from "firebase/firestore";
+import { getDocs } from "firebase/firestore";
 import { useTenant, useTenantConfig } from "./TenantContext";
 import { FONT_DISPLAY, FONT_BODY, useLogo, useImgOk } from "./Landing";
 
 // ── AdminLogin ───────────────────────────────────────────────────────
 // Nombre + PIN de 4 dígitos. Si coinciden devuelve el empleado vía onLogin.
 const normalize = (s) =>
-  (s || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  (s || "").trim().replace(/\s+/g, " ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
 export default function AdminLogin({ onLogin, G }) {
   const { colRef, unlockAudio } = useTenant();
@@ -26,9 +26,15 @@ export default function AdminLogin({ onLogin, G }) {
   const validar = async (codigo) => {
     setChecking(true);
     try {
-      const snap = await getDocs(query(colRef("empleados"), where("pin", "==", codigo)));
-      // Puede haber PIN repetidos: se busca el que coincida con el nombre
-      const doc = snap.docs.find(d => normalize(d.data().nombre) === normalize(nombre));
+      const snap = await getDocs(colRef("empleados"));
+      if (snap.empty) {
+        setError("No hay empleados registrados para este restaurante.");
+        setPin(""); setChecking(false);
+        return;
+      }
+      // Se ignoran espacios sobrantes y da igual si el PIN se guardó como número
+      const doc = snap.docs.find(d => String(d.data().pin ?? "").trim() === codigo
+        && normalize(d.data().nombre) === normalize(nombre));
       if (doc) {
         unlockAudio();
         onLogin({ id: doc.id, ...doc.data() });
@@ -37,7 +43,7 @@ export default function AdminLogin({ onLogin, G }) {
       setError("Nombre o PIN incorrecto");
     } catch (e) {
       console.error("[AdminLogin] error validando PIN:", e);
-      setError("No se pudo verificar. Intenta de nuevo.");
+      setError(`Error con la base de datos: ${e.code || e.message}`);
     }
     setPin("");
     setChecking(false);

@@ -39,13 +39,17 @@ export default function Checador({ G, onClose }) {
   const buscar = async (codigo) => {
     setBusy(true);
     try {
-      const snap = await getDocs(query(colRef("empleados"), where("pin", "==", codigo)));
-      if (snap.empty) setError("PIN incorrecto");
-      else if (snap.size > 1) setError("Hay dos empleados con ese PIN. Pide al jefe que lo cambie.");
-      else setEmpleado({ id: snap.docs[0].id, ...snap.docs[0].data() });
+      const snap = await getDocs(colRef("empleados"));
+      const iguales = snap.docs.filter(d => String(d.data().pin ?? "").trim() === codigo);
+      if (!iguales.length) setError("PIN incorrecto");
+      else if (iguales.length > 1) setError("Hay dos empleados con ese PIN. Pide al jefe que lo cambie.");
+      else {
+        const data = iguales[0].data();
+        setEmpleado({ id: iguales[0].id, ...data, nombre: String(data.nombre || "").trim() });
+      }
     } catch (e) {
       console.error(e);
-      setError("No se pudo verificar. Intenta de nuevo.");
+      setError(`Error con la base de datos: ${e.code || e.message}`);
     }
     setPin("");
     setBusy(false);
