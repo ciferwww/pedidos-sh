@@ -10,6 +10,14 @@ import { COMIDA_MIN, TIPOS, jornadasDe } from "./asistencia";
 const ROLES_DISPONIBLES = ["cajero", "cocinero", "mesero", "repartidor", "limpieza", "jefe"];
 const DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 const DIAS_ABREV = ["Lu", "Ma", "Mi", "Ju", "Vi", "Sa", "Do"];
+const HORAS_SEMANA_BASE = 48; // 6 días trabajados + día de descanso
+const TARIFA_HORA_EXTRA_BASE = 50; // $50 MXN base por hora extra
+const TOLERANCIA_PUNTUALIDAD_MIN = 5;
+
+function minutosDeHora(hhmm = "08:00") {
+  const [h, m] = String(hhmm).split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
 
 // Devuelve el lunes de la semana de la fecha dada
 function lunesDe(d = new Date()) {
@@ -231,8 +239,8 @@ function EmpleadoForm({ G, colRef, tenantId, empleado, empleados, onDone }) {
   const [horaEntrada, setHE]      = useState(empleado?.horaEntrada || "08:00");
   const [horaSalida, setHS]       = useState(empleado?.horaSalida || "17:00");
   const [diasDescanso, setDD]     = useState(empleado?.diasDescanso || [6]); // default: domingo
-  const [bonoAsistencia, setBonA] = useState(String(empleado?.bonoAsistencia || ""));
-  const [bonoProductividad, setBonP] = useState(String(empleado?.bonoProductividad || ""));
+  const [bonoPuntualidad, setBonPun] = useState(String(empleado?.bonoPuntualidad ?? empleado?.bonoAsistencia ?? ""));
+  const [bonoProduccion, setBonPro]   = useState(String(empleado?.bonoProduccion ?? empleado?.bonoProductividad ?? ""));
   const [saving, setSaving]       = useState(false);
   const [deleting, setDeleting]   = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
@@ -247,12 +255,16 @@ function EmpleadoForm({ G, colRef, tenantId, empleado, empleados, onDone }) {
     if (empleados.some(x => x.pin === pin && x.id !== empleado?.id)) { alert("Ese PIN ya lo usa otro empleado."); return; }
     if (!sueldoBase || isNaN(parseFloat(sueldoBase))) { alert("Ingresa el sueldo base."); return; }
     setSaving(true);
+    const bonPunVal = parseFloat(bonoPuntualidad) || 0;
+    const bonProVal = parseFloat(bonoProduccion) || 0;
     const data = {
       nombre: nombre.trim(), pin,
       rol, sueldoBase: parseFloat(sueldoBase),
       horaEntrada, horaSalida, diasDescanso,
-      bonoAsistencia: parseFloat(bonoAsistencia) || 0,
-      bonoProductividad: parseFloat(bonoProductividad) || 0,
+      bonoPuntualidad: bonPunVal,
+      bonoProduccion: bonProVal,
+      bonoAsistencia: bonPunVal,
+      bonoProductividad: bonProVal,
       actualizadoEn: serverTimestamp(),
     };
     try {
@@ -364,14 +376,14 @@ function EmpleadoForm({ G, colRef, tenantId, empleado, empleados, onDone }) {
           </p>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
-              <Label G={G}>Bono de asistencia ($)</Label>
-              <Input G={G} type="number" min="0" value={bonoAsistencia} onChange={e => setBonA(e.target.value)} placeholder="Ej. 200" />
-              <p style={{ color: G.textSub, fontSize: 10, margin: "4px 0 0" }}>Se aplica si no tuvo faltas en la semana.</p>
+              <Label G={G}>Bono de puntualidad ($)</Label>
+              <Input G={G} type="number" min="0" value={bonoPuntualidad} onChange={e => setBonPun(e.target.value)} placeholder="Ej. 200" />
+              <p style={{ color: G.textSub, fontSize: 10, margin: "4px 0 0" }}>Se sugiere automáticamente si no tuvo faltas ni retardos en la semana.</p>
             </div>
             <div>
-              <Label G={G}>Bono de productividad ($)</Label>
-              <Input G={G} type="number" min="0" value={bonoProductividad} onChange={e => setBonP(e.target.value)} placeholder="Ej. 150" />
-              <p style={{ color: G.textSub, fontSize: 10, margin: "4px 0 0" }}>Se aplica manualmente en el cierre semanal.</p>
+              <Label G={G}>Bono de producción ($)</Label>
+              <Input G={G} type="number" min="0" value={bonoProduccion} onChange={e => setBonPro(e.target.value)} placeholder="Ej. 150" />
+              <p style={{ color: G.textSub, fontSize: 10, margin: "4px 0 0" }}>Se aprueba manualmente en el cierre semanal.</p>
             </div>
           </div>
         </div>
@@ -830,9 +842,10 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
   const [loadingData, setLoadingData] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  // Bonos overrides por empleado (pueden modificarse antes de guardar)
-  const [bonosAprobados, setBonosAprobados] = useState({});   // { empId: { asistencia: bool, productividad: bool } }
+  // Bonos y tarifa de hora extra por nómina (pueden modificarse antes de guardar)
+  const [bonosAprobados, setBonosAprobados] = useState({});   // { empId: { puntualidad: bool, produccion: bool } }
   const [bonosExtra, setBonosExtra] = useState({});           // { empId: number } bonos manuales adicionales
+  const [montoHoraExtra, setMontoHoraExtra] = useState(String(TARIFA_HORA_EXTRA_BASE));
 
   const lunes = lunesDe(semana);
   const domingo = new Date(lunes); domingo.setDate(domingo.getDate() + 6); domingo.setHours(23, 59, 59, 999);
@@ -862,25 +875,37 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
       setAdelantos(snapAd.docs.map(d => ({ id: d.id, ...d.data() })));
 
       if (nomSnap.exists()) {
-        setNominaGuardada(nomSnap.data());
-        // Restaurar los overrides guardados
         const saved = nomSnap.data();
+        setNominaGuardada(saved);
+        setMontoHoraExtra(String(saved.montoHoraExtra ?? TARIFA_HORA_EXTRA_BASE));
+        // Restaurar los overrides guardados
         const bonA = {}, bonE = {};
         (saved.lineas || []).forEach(l => {
-          bonA[l.empleadoId] = { asistencia: l.bonoAsistenciaAplicado, productividad: l.bonoProductividadAplicado };
+          bonA[l.empleadoId] = {
+            puntualidad: l.bonoPuntualidadAplicado ?? l.bonoAsistenciaAplicado ?? false,
+            produccion: l.bonoProduccionAplicado ?? l.bonoProductividadAplicado ?? false,
+          };
           bonE[l.empleadoId] = l.bonoExtra || 0;
         });
         setBonosAprobados(bonA);
         setBonosExtra(bonE);
       } else {
-        // Inicializar defaults: calcular si empleado no tuvo faltas → bono asistencia on
+        setMontoHoraExtra(String(TARIFA_HORA_EXTRA_BASE));
+        // Inicializar defaults: si no tuvo faltas ni retardos → bono de puntualidad activo
         const bonA = {}, bonE = {};
+        const rawAsist = snapA.docs.map(d => ({ id: d.id, ...d.data() }));
         empleados.forEach(e => {
-          const faltas = snapA.docs.filter(d => d.data().empleadoId === e.id && d.data().tipo === "falta"
-            && d.data().creadoEn?.toDate() <= domingo).length;
+          const regsEmp = rawAsist.filter(r => r.empleadoId === e.id);
+          const jornadas = jornadasDe(regsEmp).filter(j => j.inicio >= lunes && j.inicio <= domingo);
+          const faltas = regsEmp.filter(r => r.tipo === "falta" && r.creadoEn?.toDate() <= domingo).length;
+          const horaEntMin = minutosDeHora(e.horaEntrada || "08:00");
+          const retardos = jornadas.filter(j =>
+            (j.inicio.getHours() * 60 + j.inicio.getMinutes()) > horaEntMin + TOLERANCIA_PUNTUALIDAD_MIN
+          ).length;
+          const bonPun = e.bonoPuntualidad ?? e.bonoAsistencia ?? 0;
           bonA[e.id] = {
-            asistencia: faltas === 0 && (e.bonoAsistencia || 0) > 0,
-            productividad: false, // productividad siempre empieza en false, jefe decide
+            puntualidad: faltas === 0 && retardos === 0 && bonPun > 0,
+            produccion: false, // producción siempre empieza en false, jefe decide
           };
           bonE[e.id] = 0;
         });
@@ -892,41 +917,52 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
     }).catch(err => { console.error(err); setLoadingData(false); });
   }, [sKey, tenantId]); // eslint-disable-line
 
+  const tarifaHoraExtra = Math.max(0, parseFloat(montoHoraExtra) || 0);
+
   // ── Calcular nómina ──────────────────────────────────────────────
+  // Salario base (cubre 6 días trabajados + 1 día de descanso = 48 horas)
+  // + Bono de puntualidad + Bono de producción + Horas extra (>48h × tarifa) − Adelantos
   const lineas = useMemo(() => {
     return empleados.map(emp => {
       const regsEmp = asistencias.filter(r => r.empleadoId === emp.id);
       const jornadas = jornadasDe(regsEmp).filter(j => j.inicio >= lunes && j.inicio <= domingo);
       const faltas = regsEmp.filter(r => r.tipo === "falta" && r.creadoEn?.toDate() <= domingo).length;
+      const horaEntMin = minutosDeHora(emp.horaEntrada || "08:00");
+      const retardos = jornadas.filter(j =>
+        (j.inicio.getHours() * 60 + j.inicio.getMinutes()) > horaEntMin + TOLERANCIA_PUNTUALIDAD_MIN
+      ).length;
 
-      // Días laborables esperados = días totales de la semana - días de descanso
-      const diasEsperados = 7 - (emp.diasDescanso || []).length;
+      // Días laborables esperados = días totales de la semana - días de descanso (6 + 1 descanso)
+      const diasEsperados = Math.max(1, 7 - (emp.diasDescanso || []).length);
 
       // Un día cuenta una sola vez aunque haya marcas repetidas
       const diasAsistidos = new Set(jornadas.map(j => j.inicio.toDateString())).size;
       // Horas reales (entrada a salida, sin la comida)
-      const horasTrabajadas = jornadas.reduce((s, j) => s + j.trabajadoMin, 0) / 60;
+      const horasTrabajadasExact = jornadas.reduce((s, j) => s + j.trabajadoMin, 0) / 60;
+      const horasExtraExact = Math.max(0, horasTrabajadasExact - HORAS_SEMANA_BASE);
+      const pagoHorasExtra = parseFloat((horasExtraExact * tarifaHoraExtra).toFixed(2));
       const excesoComidaMin = jornadas.reduce((s, j) => s + j.excesoComidaMin, 0);
       const sinSalida = jornadas.filter(j => !j.salida).length;
 
-      // Sueldo proporcional (sueldo base × días asistidos / días esperados)
+      // Salario base semanal (descuenta proporcionalmente solo si hay faltas registradas)
       const sueldoBase = emp.sueldoBase || 0;
-      const sueldoProporcional = diasEsperados > 0
-        ? (sueldoBase / diasEsperados) * diasAsistidos
-        : 0;
+      const diasDescontados = Math.min(faltas, diasEsperados);
+      const salarioBaseCalculado = parseFloat(
+        ((sueldoBase * (diasEsperados - diasDescontados)) / diasEsperados).toFixed(2)
+      );
 
-      const bonA = emp.bonoAsistencia || 0;
-      const bonP = emp.bonoProductividad || 0;
+      const bonPun = emp.bonoPuntualidad ?? emp.bonoAsistencia ?? 0;
+      const bonPro = emp.bonoProduccion ?? emp.bonoProductividad ?? 0;
       const bonos = bonosAprobados[emp.id] || {};
-      const bonoAsistenciaAplicado = bonos.asistencia ?? (faltas === 0 && bonA > 0);
-      const bonoProductividadAplicado = bonos.productividad ?? false;
+      const bonoPuntualidadAplicado = bonos.puntualidad ?? (faltas === 0 && retardos === 0 && bonPun > 0);
+      const bonoProduccionAplicado = bonos.produccion ?? false;
       const bonoExtra = parseFloat(bonosExtra[emp.id] || 0);
 
       const adelantosEmp = adelantos.filter(a => a.empleadoId === emp.id);
       const totalAdelantos = adelantosEmp.reduce((s, a) => s + a.monto, 0);
 
-      const totalBonos = (bonoAsistenciaAplicado ? bonA : 0) + (bonoProductividadAplicado ? bonP : 0) + bonoExtra;
-      const totalNeto = Math.max(0, sueldoProporcional + totalBonos - totalAdelantos);
+      const totalBonos = (bonoPuntualidadAplicado ? bonPun : 0) + (bonoProduccionAplicado ? bonPro : 0) + bonoExtra;
+      const totalNeto = Math.max(0, salarioBaseCalculado + pagoHorasExtra + totalBonos - totalAdelantos);
 
       return {
         empleadoId: emp.id,
@@ -936,14 +972,23 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
         diasEsperados,
         diasAsistidos,
         faltas,
-        horasTrabajadas: parseFloat(horasTrabajadas.toFixed(1)),
+        retardos,
+        horasTrabajadas: parseFloat(horasTrabajadasExact.toFixed(1)),
+        horasExtra: parseFloat(horasExtraExact.toFixed(2)),
+        tarifaHoraExtra,
+        pagoHorasExtra,
         excesoComidaMin,
         sinSalida,
-        sueldoProporcional: parseFloat(sueldoProporcional.toFixed(2)),
-        bonoAsistenciaBase: bonA,
-        bonoProductividadBase: bonP,
-        bonoAsistenciaAplicado,
-        bonoProductividadAplicado,
+        salarioBaseCalculado,
+        sueldoProporcional: salarioBaseCalculado,
+        bonoPuntualidadBase: bonPun,
+        bonoProduccionBase: bonPro,
+        bonoPuntualidadAplicado,
+        bonoProduccionAplicado,
+        bonoAsistenciaBase: bonPun,
+        bonoProductividadBase: bonPro,
+        bonoAsistenciaAplicado: bonoPuntualidadAplicado,
+        bonoProductividadAplicado: bonoProduccionAplicado,
         bonoExtra,
         totalBonos: parseFloat(totalBonos.toFixed(2)),
         adelantosEmp: adelantosEmp.map(a => ({ id: a.id, monto: a.monto, nota: a.nota })),
@@ -951,7 +996,7 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
         totalNeto: parseFloat(totalNeto.toFixed(2)),
       };
     });
-  }, [empleados, asistencias, adelantos, bonosAprobados, bonosExtra, sKey]); // eslint-disable-line
+  }, [empleados, asistencias, adelantos, bonosAprobados, bonosExtra, tarifaHoraExtra, sKey]); // eslint-disable-line
 
   // Una nómina cerrada se muestra tal como se guardó (con sus adelantos)
   const filas = nominaGuardada?.lineas || lineas;
@@ -964,6 +1009,8 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
         semanaKey: sKey,
         lunes: Timestamp.fromDate(lunes),
         domingo: Timestamp.fromDate(domingo),
+        montoHoraExtra: tarifaHoraExtra,
+        horasBaseSemana: HORAS_SEMANA_BASE,
         lineas,
         totalNomina: parseFloat(totalNomina.toFixed(2)),
         creadoEn: serverTimestamp(),
@@ -977,7 +1024,7 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
           })
         ))
       );
-      setNominaGuardada({ lineas, totalNomina, estado: "cerrada" });
+      setNominaGuardada({ lineas, totalNomina, montoHoraExtra: tarifaHoraExtra, estado: "cerrada" });
     } catch (e) { console.error(e); alert("Error al guardar la nómina."); }
     setSaving(false);
   };
@@ -1014,26 +1061,55 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
 
       {!loadingData && (
         <>
-          {/* Aviso de bonos automáticos */}
-          {!nominaGuardada && (
-            <Card G={G} style={{ marginBottom: 16, background: "#fffdf0", border: `1px solid ${G.gold}` }}>
-              <p style={{ margin: "0 0 6px", fontWeight: 800, color: G.dark, fontSize: 13 }}>
-                Revisa los bonos antes de cerrar
+          {/* Reglas de cálculo y tarifa de hora extra por nómina */}
+          <Card G={G} style={{
+            marginBottom: 16,
+            background: nominaGuardada ? G.cardBg : "#fffdf0",
+            border: `1px solid ${nominaGuardada ? G.divider : G.gold}`,
+            display: "flex", flexWrap: "wrap", gap: 16, alignItems: "center", justifyContent: "space-between",
+          }}>
+            <div style={{ flex: "1 1 320px" }}>
+              <p style={{ margin: "0 0 4px", fontWeight: 800, color: G.dark, fontSize: 13 }}>
+                Fórmula: Salario base + Bono puntualidad + Bono producción + Horas extra (&gt;{HORAS_SEMANA_BASE}h)
               </p>
               <p style={{ margin: 0, color: G.textSub, fontSize: 12 }}>
-                El bono de asistencia se activa automáticamente si el empleado no tuvo faltas.
-                El bono de productividad debes aprobarlo tú. Puedes modificar cualquier bono antes de cerrar la nómina.
+                La jornada semanal de 6 días trabajados más 1 día de descanso equivale a {HORAS_SEMANA_BASE} horas.
+                Toda hora posterior se paga como hora extra. El bono de puntualidad se sugiere sin faltas ni retardos y el de producción se aprueba al cierre.
               </p>
-            </Card>
-          )}
+            </div>
+            <div style={{ minWidth: 210 }}>
+              <Label G={G}>Monto por hora extra ($)</Label>
+              {!nominaGuardada ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <Input
+                    G={G}
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={montoHoraExtra}
+                    onChange={e => setMontoHoraExtra(e.target.value)}
+                    placeholder={String(TARIFA_HORA_EXTRA_BASE)}
+                    style={{ width: 100, fontFamily: "Georgia,serif", fontWeight: 800, fontSize: 14 }}
+                  />
+                  <span style={{ fontSize: 11, color: G.textSub }}>
+                    Base: {MXN(TARIFA_HORA_EXTRA_BASE)} / hr
+                  </span>
+                </div>
+              ) : (
+                <p style={{ margin: 0, fontFamily: "Georgia,serif", fontWeight: 900, fontSize: 16, color: G.gold }}>
+                  {MXN(nominaGuardada.montoHoraExtra ?? TARIFA_HORA_EXTRA_BASE)} / hr
+                </p>
+              )}
+            </div>
+          </Card>
 
           {/* Tabla de nómina */}
           <div style={{ overflowX: "auto", marginBottom: 16 }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5, minWidth: 900 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5, minWidth: 980 }}>
               <thead>
                 <tr style={{ background: G.warmGray }}>
-                  {["Empleado", "Días esperados", "Días asistidos", "Horas", "Sueldo proporcional",
-                    "B. Asistencia", "B. Productividad", "B. Extra", "Adelantos", "TOTAL NETO"].map(h => (
+                  {["Empleado", "Asistencia", `Horas (${HORAS_SEMANA_BASE}h base)`, "Salario base", "Horas extra",
+                    "B. Puntualidad", "B. Producción", "B. Extra", "Adelantos", "TOTAL NETO"].map(h => (
                     <th key={h} style={{ padding: "9px 10px", textAlign: "left", color: G.textSub, fontWeight: 800, fontSize: 10.5, letterSpacing: .3 }}>
                       {h}
                     </th>
@@ -1041,80 +1117,118 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
                 </tr>
               </thead>
               <tbody>
-                {filas.map((l, i) => (
+                {filas.map((l, i) => {
+                  const salarioMostrado = l.salarioBaseCalculado ?? l.sueldoProporcional ?? 0;
+                  const bonPunBase = l.bonoPuntualidadBase ?? l.bonoAsistenciaBase ?? 0;
+                  const bonPunApp = l.bonoPuntualidadAplicado ?? l.bonoAsistenciaAplicado ?? false;
+                  const bonProBase = l.bonoProduccionBase ?? l.bonoProductividadBase ?? 0;
+                  const bonProApp = l.bonoProduccionAplicado ?? l.bonoProductividadAplicado ?? false;
+                  const horasExtraVal = l.horasExtra ?? 0;
+                  const pagoExtraVal = l.pagoHorasExtra ?? 0;
+                  const tarifaMostrada = l.tarifaHoraExtra ?? nominaGuardada?.montoHoraExtra ?? tarifaHoraExtra;
+
+                  return (
                   <tr key={l.empleadoId} style={{ borderTop: `1px solid ${G.divider}`, background: i % 2 === 0 ? "#fff" : G.offWhite }}>
                     <td style={{ padding: "10px 10px" }}>
                       <p style={{ margin: 0, fontWeight: 700, color: G.dark, fontSize: 13 }}>{l.nombre}</p>
                       <p style={{ margin: "2px 0 0", color: G.textSub, fontSize: 10 }}>{l.rol}</p>
                     </td>
-                    <td style={{ padding: "10px 10px", textAlign: "center", color: G.textSub }}>{l.diasEsperados}</td>
                     <td style={{ padding: "10px 10px", textAlign: "center" }}>
                       <span style={{
                         background: l.faltas === 0 ? "#eafaf1" : "#fdecea",
                         color: l.faltas === 0 ? "#27ae60" : "#c0392b",
                         borderRadius: 8, padding: "2px 8px", fontWeight: 800, fontSize: 12,
                       }}>
-                        {l.diasAsistidos}
+                        {l.diasAsistidos}/{l.diasEsperados}d
                         {l.faltas > 0 && ` (${l.faltas}F)`}
                       </span>
+                      {(l.retardos || 0) > 0 && (
+                        <div style={{ color: "#d35400", fontSize: 10, fontWeight: 700, marginTop: 2 }}>
+                          {l.retardos} retardo{l.retardos > 1 ? "s" : ""}
+                        </div>
+                      )}
                     </td>
                     <td style={{ padding: "10px 10px", textAlign: "center", color: G.textSub }}>
-                      {l.horasTrabajadas}h
+                      <span style={{ fontWeight: 700, color: horasExtraVal > 0 ? G.dark : G.textSub }}>{l.horasTrabajadas}h</span>
+                      {horasExtraVal > 0 && (
+                        <div style={{ color: "#1a7a40", fontSize: 10, fontWeight: 800 }}>+{horasExtraVal}h extra</div>
+                      )}
                       {l.excesoComidaMin > 0 && <div style={{ color: "#c0392b", fontSize: 10 }}>+{l.excesoComidaMin} min comida</div>}
                       {l.sinSalida > 0 && <div style={{ color: "#c0392b", fontSize: 10 }}>{l.sinSalida} sin salida</div>}
                     </td>
                     <td style={{ padding: "10px 10px", color: G.dark, fontWeight: 700, fontFamily: "Georgia,serif" }}>
-                      {MXN(l.sueldoProporcional)}
+                      {MXN(salarioMostrado)}
+                      {l.faltas > 0 && (
+                        <div style={{ fontSize: 10, color: "#c0392b", fontFamily: "inherit", fontWeight: 600 }}>
+                          Base: {MXN(l.sueldoBase)}
+                        </div>
+                      )}
                     </td>
 
-                    {/* Bono asistencia */}
+                    {/* Horas extra */}
                     <td style={{ padding: "10px 10px" }}>
-                      {l.bonoAsistenciaBase > 0 && !nominaGuardada && (
+                      {horasExtraVal > 0 ? (
+                        <div>
+                          <span style={{ color: "#1a7a40", fontWeight: 800, fontSize: 12.5, fontFamily: "Georgia,serif" }}>
+                            {MXN(pagoExtraVal)}
+                          </span>
+                          <div style={{ fontSize: 10, color: G.textSub }}>
+                            {horasExtraVal}h × {MXN(tarifaMostrada)}
+                          </div>
+                        </div>
+                      ) : (
+                        <span style={{ color: "#ccc", fontSize: 11 }}>—</span>
+                      )}
+                    </td>
+
+                    {/* Bono puntualidad */}
+                    <td style={{ padding: "10px 10px" }}>
+                      {bonPunBase > 0 && !nominaGuardada && (
                         <button
                           onClick={() => setBonosAprobados(p => ({
                             ...p,
-                            [l.empleadoId]: { ...p[l.empleadoId], asistencia: !l.bonoAsistenciaAplicado },
+                            [l.empleadoId]: { ...p[l.empleadoId], puntualidad: !bonPunApp },
                           }))}
                           style={{
                             padding: "4px 9px", borderRadius: 7, border: "none", cursor: "pointer",
-                            background: l.bonoAsistenciaAplicado ? "#eafaf1" : "#f5f5f5",
-                            color: l.bonoAsistenciaAplicado ? "#27ae60" : "#aaa",
+                            background: bonPunApp ? "#eafaf1" : "#f5f5f5",
+                            color: bonPunApp ? "#27ae60" : "#aaa",
                             fontWeight: 800, fontSize: 11,
                           }}>
-                          {l.bonoAsistenciaAplicado ? `Sí ${MXN(l.bonoAsistenciaBase)}` : `No ${MXN(l.bonoAsistenciaBase)}`}
+                          {bonPunApp ? `Sí ${MXN(bonPunBase)}` : `No ${MXN(bonPunBase)}`}
                         </button>
                       )}
-                      {nominaGuardada && (
-                        <span style={{ color: l.bonoAsistenciaAplicado ? "#27ae60" : "#aaa", fontWeight: 700, fontSize: 12 }}>
-                          {l.bonoAsistenciaAplicado ? MXN(l.bonoAsistenciaBase) : "—"}
+                      {nominaGuardada && bonPunBase > 0 && (
+                        <span style={{ color: bonPunApp ? "#27ae60" : "#aaa", fontWeight: 700, fontSize: 12 }}>
+                          {bonPunApp ? MXN(bonPunBase) : "—"}
                         </span>
                       )}
-                      {l.bonoAsistenciaBase === 0 && <span style={{ color: "#ccc", fontSize: 11 }}>—</span>}
+                      {bonPunBase === 0 && <span style={{ color: "#ccc", fontSize: 11 }}>—</span>}
                     </td>
 
-                    {/* Bono productividad */}
+                    {/* Bono producción */}
                     <td style={{ padding: "10px 10px" }}>
-                      {l.bonoProductividadBase > 0 && !nominaGuardada && (
+                      {bonProBase > 0 && !nominaGuardada && (
                         <button
                           onClick={() => setBonosAprobados(p => ({
                             ...p,
-                            [l.empleadoId]: { ...p[l.empleadoId], productividad: !l.bonoProductividadAplicado },
+                            [l.empleadoId]: { ...p[l.empleadoId], produccion: !bonProApp },
                           }))}
                           style={{
                             padding: "4px 9px", borderRadius: 7, border: "none", cursor: "pointer",
-                            background: l.bonoProductividadAplicado ? "#eaf3ff" : "#f5f5f5",
-                            color: l.bonoProductividadAplicado ? "#2980b9" : "#aaa",
+                            background: bonProApp ? "#eaf3ff" : "#f5f5f5",
+                            color: bonProApp ? "#2980b9" : "#aaa",
                             fontWeight: 800, fontSize: 11,
                           }}>
-                          {l.bonoProductividadAplicado ? `Sí ${MXN(l.bonoProductividadBase)}` : `No ${MXN(l.bonoProductividadBase)}`}
+                          {bonProApp ? `Sí ${MXN(bonProBase)}` : `No ${MXN(bonProBase)}`}
                         </button>
                       )}
-                      {nominaGuardada && (
-                        <span style={{ color: l.bonoProductividadAplicado ? "#2980b9" : "#aaa", fontWeight: 700, fontSize: 12 }}>
-                          {l.bonoProductividadAplicado ? MXN(l.bonoProductividadBase) : "—"}
+                      {nominaGuardada && bonProBase > 0 && (
+                        <span style={{ color: bonProApp ? "#2980b9" : "#aaa", fontWeight: 700, fontSize: 12 }}>
+                          {bonProApp ? MXN(bonProBase) : "—"}
                         </span>
                       )}
-                      {l.bonoProductividadBase === 0 && <span style={{ color: "#ccc", fontSize: 11 }}>—</span>}
+                      {bonProBase === 0 && <span style={{ color: "#ccc", fontSize: 11 }}>—</span>}
                     </td>
 
                     {/* Bono extra manual */}
@@ -1160,7 +1274,8 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
                       </p>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
               <tfoot>
                 <tr style={{ background: G.warmGray, borderTop: `2px solid ${G.divider}` }}>
@@ -1190,7 +1305,7 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
           {nominaGuardada && (
             <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
               <button
-                onClick={() => exportarCSV(filas, lunes, domingo, totalNomina)}
+                onClick={() => exportarCSV(filas, lunes, domingo, totalNomina, nominaGuardada.montoHoraExtra ?? TARIFA_HORA_EXTRA_BASE)}
                 style={{
                   padding: "10px 20px", borderRadius: 9, border: "none",
                   background: "#27ae60", color: "#fff", fontWeight: 800, fontSize: 13, cursor: "pointer",
@@ -1208,24 +1323,34 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
   );
 }
 
-function exportarCSV(lineas, lunes, domingo, totalNomina) {
+function exportarCSV(lineas, lunes, domingo, totalNomina, tarifaHoraExtra = TARIFA_HORA_EXTRA_BASE) {
   const rows = [
     ["NÓMINA SEMANAL"],
     [`Semana:`, `${fmt(lunes)} — ${fmt(domingo)}`],
+    [`Tarifa hora extra (>${HORAS_SEMANA_BASE}h):`, tarifaHoraExtra.toFixed(2)],
     [],
-    ["Empleado", "Rol", "Días esperados", "Días asistidos", "Horas", "Sueldo proporcional",
-     "Bono asistencia", "Bono productividad", "Bono extra", "Adelantos descontados", "Total neto"],
-    ...lineas.map(l => [
-      l.nombre, l.rol, l.diasEsperados, l.diasAsistidos, l.horasTrabajadas,
-      l.sueldoProporcional.toFixed(2),
-      l.bonoAsistenciaAplicado ? l.bonoAsistenciaBase.toFixed(2) : "0.00",
-      l.bonoProductividadAplicado ? l.bonoProductividadBase.toFixed(2) : "0.00",
-      l.bonoExtra.toFixed(2),
-      l.totalAdelantos.toFixed(2),
-      l.totalNeto.toFixed(2),
-    ]),
+    ["Empleado", "Rol", "Días esperados", "Días asistidos", "Faltas", "Horas trabajadas", "Horas extra (>48h)",
+     "Salario base", "Pago horas extra", "Bono puntualidad", "Bono producción", "Bono extra", "Adelantos descontados", "Total neto"],
+    ...lineas.map(l => {
+      const salario = l.salarioBaseCalculado ?? l.sueldoProporcional ?? 0;
+      const bonPunApp = l.bonoPuntualidadAplicado ?? l.bonoAsistenciaAplicado ?? false;
+      const bonPunBase = l.bonoPuntualidadBase ?? l.bonoAsistenciaBase ?? 0;
+      const bonProApp = l.bonoProduccionAplicado ?? l.bonoProductividadAplicado ?? false;
+      const bonProBase = l.bonoProduccionBase ?? l.bonoProductividadBase ?? 0;
+      return [
+        l.nombre, l.rol, l.diasEsperados, l.diasAsistidos, l.faltas || 0, l.horasTrabajadas,
+        (l.horasExtra || 0).toFixed(2),
+        salario.toFixed(2),
+        (l.pagoHorasExtra || 0).toFixed(2),
+        bonPunApp ? bonPunBase.toFixed(2) : "0.00",
+        bonProApp ? bonProBase.toFixed(2) : "0.00",
+        (l.bonoExtra || 0).toFixed(2),
+        l.totalAdelantos.toFixed(2),
+        l.totalNeto.toFixed(2),
+      ];
+    }),
     [],
-    ["TOTAL", "", "", "", "", "", "", "", "", "", totalNomina.toFixed(2)],
+    ["TOTAL", "", "", "", "", "", "", "", "", "", "", "", "", totalNomina.toFixed(2)],
   ];
   const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
   const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });

@@ -28,35 +28,86 @@ function useIsMobile(bp = 860) {
 }
 
 const css = (G) => `
-  .pos-root { font-family:${FONT_BODY}; background:${G.offWhite}; display:grid; grid-template-columns:minmax(0,1fr) 370px; }
+  .pos-root { font-family:${FONT_BODY}; background:${G.offWhite}; display:grid; grid-template-columns:minmax(0,1fr) 370px; animation:posFade .35s ease both; }
   .pos-root button, .pos-root input, .pos-root textarea { font-family:inherit; }
   .pos-root button:focus-visible { outline:2px solid ${G.gold}; outline-offset:2px; }
   .pos-menu { overflow-y:auto; min-height:0; }
-  .pos-bar { position:sticky; top:0; z-index:5; background:${G.offWhite}; border-bottom:1px solid ${G.divider}; padding:12px 16px; }
-  .pos-cats { display:flex; gap:8px; overflow-x:auto; padding-top:10px; scrollbar-width:none; }
+  .pos-bar { position:sticky; top:0; z-index:5; background:rgba(248,245,239,.94); backdrop-filter:blur(8px); border-bottom:1px solid ${G.divider}; padding:12px 16px; transition:box-shadow .3s; }
+  .pos-cats { display:flex; gap:8px; overflow-x:auto; padding:10px 0 2px; scrollbar-width:none; }
   .pos-pill { padding:9px 16px; border-radius:22px; cursor:pointer; white-space:nowrap; font-weight:600; font-size:13px;
-    border:1.5px solid ${G.divider}; background:#fff; color:${G.textSub}; }
-  .pos-pill.on { background:${G.gold}; border-color:${G.gold}; color:${G.dark}; }
-  .pos-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(165px,1fr)); gap:12px; padding:16px; }
-  .pos-card { text-align:left; padding:0; cursor:pointer; background:${G.cardBg}; border:1px solid ${G.divider}; border-radius:16px;
-    overflow:hidden; display:flex; flex-direction:column; transition:transform .2s, box-shadow .2s, border-color .2s; }
-  .pos-card:hover { transform:translateY(-3px); border-color:${G.gold}; box-shadow:0 12px 26px rgba(10,10,10,.14); }
-  .pos-card:active { transform:scale(.97); }
+    border:1.5px solid ${G.divider}; background:#fff; color:${G.textSub};
+    transition:transform .22s cubic-bezier(.2,.7,.2,1), background .22s, border-color .22s, color .22s, box-shadow .22s; }
+  .pos-pill:hover { transform:translateY(-2px); border-color:${G.gold}; color:${G.dark}; box-shadow:0 6px 16px rgba(10,10,10,.08); }
+  .pos-pill:active { transform:scale(.96); }
+  .pos-pill.on { background:${G.gold}; border-color:${G.gold}; color:${G.dark}; box-shadow:0 6px 18px ${G.gold}44; }
+  .pos-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(165px,1fr)); gap:14px; padding:16px; }
+  .pos-card { position:relative; text-align:left; padding:0; cursor:pointer; background:${G.cardBg}; border:1px solid ${G.divider}; border-radius:18px;
+    overflow:hidden; display:flex; flex-direction:column; -webkit-tap-highlight-color:transparent;
+    animation:posRise .55s cubic-bezier(.2,.7,.2,1) both;
+    transition:transform .35s cubic-bezier(.2,.7,.2,1), box-shadow .35s, border-color .35s; }
+  .pos-card > * { position:relative; z-index:1; }
+  .pos-card::before { content:""; position:absolute; inset:0; z-index:0; opacity:0; pointer-events:none;
+    background:linear-gradient(160deg,${G.gold}00 25%,${G.gold}38 100%); transition:opacity .4s; }
+  .pos-card::after { content:""; position:absolute; left:0; bottom:0; width:100%; height:4px; z-index:2;
+    background:linear-gradient(90deg,${G.gold},${G.goldLight}); transform:scaleX(0); transform-origin:left;
+    transition:transform .45s ease; }
+  .pos-card:hover { transform:translateY(-8px); border-color:${G.gold}; box-shadow:0 20px 44px rgba(10,10,10,.18); }
+  .pos-card:hover::before { opacity:1; }
+  .pos-card:hover::after { transform:scaleX(1); }
+  .pos-card:active { transform:translateY(-2px) scale(.97); }
   .pos-card-img { position:relative; aspect-ratio:16/10; background:${G.warmGray}; overflow:hidden; }
-  .pos-card-img > img { width:100%; height:100%; object-fit:cover; display:block; }
-  .pos-card-name { font-family:${FONT_DISPLAY}; font-size:19px; font-weight:700; line-height:1.1; color:${G.dark}; margin:0 0 6px; }
+  .pos-card-img img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .5s ease; }
+  .pos-card:hover .pos-card-img img { transform:scale(1.1); }
+  .pos-card-name { font-family:${FONT_DISPLAY}; font-size:19px; font-weight:700; line-height:1.1; color:${G.dark}; margin:0 0 6px; transition:color .3s; }
+  .pos-card:hover .pos-card-name { color:${G.goldBg}; }
   .pos-cart { background:${G.cardBg}; border-left:1px solid ${G.divider}; display:flex; flex-direction:column; min-height:0; }
-  .pos-overlay { position:fixed; inset:0; background:rgba(10,10,10,.72); z-index:500; display:flex; align-items:center; justify-content:center; padding:12px; }
-  .pos-sheet { background:${G.offWhite}; width:100%; max-width:480px; max-height:92vh; border-radius:20px; overflow:hidden; display:flex; flex-direction:column; }
-  .pos-input { width:100%; box-sizing:border-box; padding:10px 12px; border-radius:10px; border:1.5px solid ${G.divider}; background:#fff; color:${G.dark}; font-size:14px; }
-  .pos-qty { width:34px; height:34px; border-radius:50%; border:1.5px solid ${G.divider}; background:#fff; color:${G.dark}; font-size:17px; cursor:pointer; }
+  .pos-cart-head { position:relative; overflow:hidden; background:${G.dark}; border-bottom:3px solid ${G.gold}; padding:12px 16px; }
+  .pos-cart-head::before { content:""; position:absolute; width:180px; height:180px; border-radius:50%; filter:blur(40px);
+    background:rgba(226,188,126,.22); top:-90px; right:-60px; pointer-events:none; animation:posDrift 12s ease-in-out infinite alternate; }
+  .pos-cart-item { display:flex; gap:10px; padding:10px 14px; border-bottom:1px solid ${G.divider}; animation:posItemIn .28s cubic-bezier(.2,.7,.2,1) both; transition:background .2s; }
+  .pos-cart-item:hover { background:${G.offWhite}; }
+  .pos-status { margin:12px; background:#eafaf1; border:1.5px solid #27ae60; border-radius:14px; padding:12px 14px; color:#1a7a40;
+    animation:posPop .4s cubic-bezier(.2,.8,.3,1.2) both; box-shadow:0 8px 24px rgba(39,174,96,.15); }
+  .pos-status-dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#27ae60; margin-right:6px; animation:posBlink 1.8s ease-in-out infinite; }
+  .pos-cta { position:relative; overflow:hidden; width:100%; padding:14px 16px; border-radius:12px; border:none; font-weight:700; font-size:15px;
+    background:linear-gradient(135deg,${G.gold},${G.goldLight} 50%,${G.gold}); background-size:200% 100%; color:${G.dark}; cursor:pointer;
+    box-shadow:0 8px 24px ${G.gold}4d; transition:transform .25s, box-shadow .25s, filter .25s; animation:posSlide 3.2s ease-in-out infinite; }
+  .pos-cta::before { content:""; position:absolute; top:0; left:-60%; width:40%; height:100%;
+    background:linear-gradient(100deg,transparent,rgba(255,255,255,.55),transparent); transform:skewX(-20deg); animation:posShine 3.6s ease-in-out infinite; pointer-events:none; }
+  .pos-cta:hover { transform:translateY(-2px) scale(1.015); box-shadow:0 12px 30px ${G.gold}70; }
+  .pos-cta:active { transform:scale(.98); }
+  .pos-cta.off { background:#d9d4ca; color:#7d766a; cursor:not-allowed; box-shadow:none; animation:none; }
+  .pos-cta.off::before { display:none; }
+  .pos-cta.off:hover { transform:none; box-shadow:none; }
+  .pos-overlay { position:fixed; inset:0; background:rgba(10,10,10,.72); backdrop-filter:blur(4px); z-index:500;
+    display:flex; align-items:center; justify-content:center; padding:12px; animation:posFade .22s ease both; }
+  .pos-sheet { background:${G.offWhite}; width:100%; max-width:480px; max-height:92vh; border-radius:20px; overflow:hidden;
+    display:flex; flex-direction:column; box-shadow:0 24px 60px rgba(0,0,0,.4); animation:posSheetIn .32s cubic-bezier(.2,.7,.2,1) both; }
+  .pos-input { width:100%; box-sizing:border-box; padding:10px 12px; border-radius:10px; border:1.5px solid ${G.divider}; background:#fff; color:${G.dark}; font-size:14px;
+    transition:border-color .2s, box-shadow .2s; }
+  .pos-input:focus { outline:none; border-color:${G.gold}; box-shadow:0 0 0 3px ${G.gold}2e; }
+  .pos-qty { width:34px; height:34px; border-radius:50%; border:1.5px solid ${G.divider}; background:#fff; color:${G.dark}; font-size:17px; cursor:pointer;
+    transition:transform .18s, border-color .18s, background .18s; }
+  .pos-qty:hover { border-color:${G.gold}; background:${G.offWhite}; transform:scale(1.08); }
+  .pos-qty:active { transform:scale(.92); }
+  @keyframes posRise { from{opacity:0;transform:translateY(22px) scale(.98)} to{opacity:1;transform:none} }
+  @keyframes posFade { from{opacity:0} to{opacity:1} }
+  @keyframes posSheetIn { from{opacity:0;transform:translateY(28px) scale(.97)} to{opacity:1;transform:none} }
+  @keyframes posItemIn { from{opacity:0;transform:translateX(14px)} to{opacity:1;transform:none} }
+  @keyframes posPop { from{opacity:0;transform:scale(.9)} to{opacity:1;transform:scale(1)} }
+  @keyframes posShine { 0%{left:-60%} 55%,100%{left:130%} }
+  @keyframes posSlide { 0%,100%{background-position:0% 50%} 50%{background-position:100% 50%} }
+  @keyframes posDrift { from{transform:translate(0,0) scale(1)} to{transform:translate(-25px,18px) scale(1.15)} }
+  @keyframes posBlink { 0%,100%{opacity:1} 50%{opacity:.35} }
   @media (max-width:859px) {
     .pos-root { display:block; }
     .pos-menu { overflow:visible; }
     .pos-cart { border-left:none; border-top:3px solid ${G.gold}; }
     .pos-bar { position:static; }
   }
-  @media (prefers-reduced-motion: reduce) { .pos-card { transition:none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .pos-root *, .pos-root *::before, .pos-root *::after { animation:none !important; transition:none !important; }
+  }
 `;
 
 function Pill({ on, children, ...props }) {
@@ -83,11 +134,10 @@ function Hoja({ titulo, onClose, G, children, pie }) {
   return (
     <div className="pos-overlay">
       <div className="pos-sheet" role="dialog" aria-label={titulo}>
-        <div style={{ background: G.dark, borderBottom: `3px solid ${G.gold}`, padding: "14px 18px",
-          display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-          <p style={{ margin: 0, color: G.goldLight, fontFamily: FONT_DISPLAY, fontSize: 24, fontWeight: 700 }}>{titulo}</p>
+        <div className="pos-cart-head" style={{ padding: "14px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+          <p style={{ margin: 0, color: G.goldLight, fontFamily: FONT_DISPLAY, fontSize: 24, fontWeight: 700, position: "relative" }}>{titulo}</p>
           <button onClick={onClose} aria-label="Cerrar" style={{ background: "none", border: "none",
-            color: "#ccc", fontSize: 18, cursor: "pointer" }}>✕</button>
+            color: "#ccc", fontSize: 18, cursor: "pointer", position: "relative" }}>✕</button>
         </div>
         <div style={{ padding: 18, overflowY: "auto", flex: 1 }}>{children}</div>
         {pie && <div style={{ padding: "12px 18px 16px", borderTop: `1px solid ${G.divider}`, background: "#fff" }}>{pie}</div>}
@@ -96,10 +146,6 @@ function Hoja({ titulo, onClose, G, children, pie }) {
   );
 }
 
-const principal = (G, off) => ({
-  width: "100%", padding: "14px 16px", borderRadius: 12, border: "none", fontWeight: 700, fontSize: 15,
-  background: off ? "#d9d4ca" : G.gold, color: off ? "#7d766a" : G.dark, cursor: off ? "not-allowed" : "pointer",
-});
 
 // ── Opciones de un platillo (mismas reglas y precios que el menú web) ──
 function Opciones({ item, onAdd, onClose, G }) {
@@ -138,7 +184,7 @@ function Opciones({ item, onAdd, onClose, G }) {
         <button className="pos-qty" onClick={() => setQty(q => Math.max(1, q - 1))} aria-label="Menos">−</button>
         <strong style={{ minWidth: 20, textAlign: "center" }}>{qty}</strong>
         <button className="pos-qty" onClick={() => setQty(q => q + 1)} aria-label="Más">+</button>
-        <button id="btn-quick-confirm" onClick={agregar} style={principal(G)}>Agregar · {MXN(precio * qty)}</button>
+        <button id="btn-quick-confirm" onClick={agregar} className="pos-cta">Agregar · {MXN(precio * qty)}</button>
       </div>
     </>}>
       {proteinas.length > 0 && <Grupo G={G} titulo="Proteína">
@@ -178,7 +224,7 @@ function Combo({ pkg, onAdd, onClose, G }) {
   const items = (pkg.items || []).map(i => `${i.cantidad > 1 ? i.cantidad + "× " : ""}${i.nombre}`);
   return (
     <Hoja titulo={pkg.nombre} onClose={onClose} G={G} pie={
-      <button style={principal(G)} onClick={() => {
+      <button className="pos-cta" onClick={() => {
         onAdd({
           uid: uid(), productoId: pkg.id, nombre: pkg.nombre, categoria: "Paquetes",
           precio: Number(pkg.precio) || 0, cantidad: 1, protein: "", salsa: "", preparacion: "",
@@ -356,8 +402,9 @@ export default function POS({ onPedidoCreado, G }) {
         )}
 
         <div className="pos-grid">
-          {visibles.map(p => (
-            <button key={p.id} id={`pos-item-${p.id}`} className="pos-card" onClick={() => tocar(p)}>
+          {visibles.map((p, idx) => (
+            <button key={`${actual}-${q}-${p.id}`} id={`pos-item-${p.id}`} className="pos-card"
+              style={{ animationDelay: `${Math.min(idx, 11) * 40}ms` }} onClick={() => tocar(p)}>
               <div className="pos-card-img"><FoodImg src={p.imagen} alt="" categoria={p.categoria} /></div>
               <div style={{ padding: "9px 12px 11px", flex: 1, display: "flex", flexDirection: "column" }}>
                 <p className="pos-card-name">{p.name}</p>
@@ -368,9 +415,9 @@ export default function POS({ onPedidoCreado, G }) {
               </div>
             </button>
           ))}
-          {combosVisibles.map(p => (
-            <button key={p.id} id={`pos-pkg-${p.id}`} className="pos-card" onClick={() => setCombo(p)}
-              style={{ padding: 14, borderColor: G.gold }}>
+          {combosVisibles.map((p, idx) => (
+            <button key={`${actual}-${q}-pkg-${p.id}`} id={`pos-pkg-${p.id}`} className="pos-card" onClick={() => setCombo(p)}
+              style={{ padding: 14, borderColor: G.gold, animationDelay: `${Math.min(idx, 11) * 40}ms` }}>
               <p className="pos-card-name">{p.nombre}</p>
               {(p.items || []).slice(0, 4).map((it, i) => (
                 <span key={i} style={{ fontSize: 12, color: G.textSub }}>
@@ -384,18 +431,20 @@ export default function POS({ onPedidoCreado, G }) {
       </div>
 
       <aside id="pos-cart-panel" className="pos-cart">
-        <div style={{ background: G.dark, borderBottom: `3px solid ${G.gold}`, padding: "12px 16px" }}>
-          <p style={{ margin: "0 0 8px", color: G.goldLight, fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 700 }}>
+        <div className="pos-cart-head">
+          <p style={{ margin: "0 0 8px", color: G.goldLight, fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 700, position: "relative" }}>
             Pedido actual{piezas ? ` (${piezas})` : ""}</p>
           <input id="pos-mesa" className="pos-input" value={mesa} onChange={e => setMesa(e.target.value)}
-            placeholder="Número de mesa (vacío = mostrador)" />
+            placeholder="Número de mesa (vacío = mostrador)" style={{ position: "relative" }} />
         </div>
 
         <div style={{ flex: 1, overflowY: "auto", minHeight: 90 }}>
           {ultima && (
-            <div role="status" style={{ margin: 12, background: "#eafaf1", border: "1.5px solid #27ae60",
-              borderRadius: 12, padding: "12px 14px", color: "#1a7a40" }}>
-              <p style={{ margin: "0 0 4px", fontWeight: 700 }}>Enviado a cocina · Turno #{ultima.turno}</p>
+            <div role="status" className="pos-status">
+              <p style={{ margin: "0 0 4px", fontWeight: 700 }}>
+                <span className="pos-status-dot" aria-hidden="true" />
+                Enviado a cocina · Turno #{ultima.turno}
+              </p>
               <p style={{ margin: 0, fontSize: 13 }}>Total {MXN(ultima.total)}{ultima.mesa ? ` · Mesa ${ultima.mesa}` : ""}</p>
               {ultima.cambio > 0 && <p style={{ margin: "6px 0 0", fontSize: 20, fontWeight: 700 }}>Cambio {MXN(ultima.cambio)}</p>}
             </div>
@@ -405,7 +454,7 @@ export default function POS({ onPedidoCreado, G }) {
               Toca un platillo para agregarlo.</p>
           )}
           {cart.map(i => (
-            <div key={i.uid} style={{ display: "flex", gap: 10, padding: "10px 14px", borderBottom: `1px solid ${G.divider}` }}>
+            <div key={i.uid} className="pos-cart-item">
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p style={{ margin: 0, fontWeight: 700, fontSize: 14, color: G.dark }}>{i.nombre}</p>
                 <p style={{ margin: "2px 0 0", fontSize: 12, color: G.textSub }}>
@@ -477,13 +526,13 @@ export default function POS({ onPedidoCreado, G }) {
             <span style={{ fontFamily: FONT_DISPLAY, fontSize: 32, fontWeight: 700, color: G.dark }}>{MXN(total)}</span>
           </div>
           {error && <p role="alert" style={{ color: "#c0392b", fontWeight: 700, fontSize: 13, margin: "0 0 8px" }}>{error}</p>}
-          <button id="btn-cobrar" onClick={cobrar} disabled={bloqueado} style={principal(G, bloqueado)}>
+          <button id="btn-cobrar" onClick={cobrar} disabled={bloqueado} className={`pos-cta ${bloqueado ? "off" : ""}`}>
             {sending ? "Registrando…" : "Cobrar y enviar a cocina"}</button>
         </div>
       </aside>
 
       {isMobile && cart.length > 0 && (
-        <button id="pos-mobile-bar" style={{ ...principal(G), position: "sticky", bottom: 10, zIndex: 90 }}
+        <button id="pos-mobile-bar" className="pos-cta" style={{ position: "sticky", bottom: 10, zIndex: 90 }}
           onClick={() => document.getElementById("pos-cart-panel")?.scrollIntoView({ behavior: "smooth" })}>
           Ver pedido ({piezas}) · {MXN(total)}</button>
       )}
@@ -566,7 +615,7 @@ function PedidoWhatsApp({ G, productos, onClose }) {
 
   if (turnoListo) return (
     <Hoja titulo="Pedido registrado" onClose={onClose} G={G}
-      pie={<button style={principal(G)} onClick={onClose}>Listo</button>}>
+      pie={<button className="pos-cta" onClick={onClose}>Listo</button>}>
       <p style={{ textAlign: "center", fontFamily: FONT_DISPLAY, fontSize: 40, fontWeight: 700 }}>#{turnoListo}</p>
     </Hoja>
   );
@@ -574,7 +623,7 @@ function PedidoWhatsApp({ G, productos, onClose }) {
   return (
     <Hoja titulo="Pedido de WhatsApp" onClose={onClose} G={G} pie={<>
       {error && <p role="alert" style={{ color: "#c0392b", fontWeight: 700, fontSize: 13, margin: "0 0 8px" }}>{error}</p>}
-      <button id="btn-registrar-wa" style={principal(G, sending)} disabled={sending} onClick={registrar}>
+      <button id="btn-registrar-wa" className={`pos-cta ${sending ? "off" : ""}`} disabled={sending} onClick={registrar}>
         {sending ? "Registrando…" : `Registrar y enviar a cocina · ${MXN(total)}`}</button>
     </>}>
       <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
