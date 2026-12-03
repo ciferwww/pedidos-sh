@@ -4,6 +4,7 @@ import {
   query, orderBy, where, getDocs, serverTimestamp, Timestamp, getDoc,
 } from "firebase/firestore";
 import { db, useTenant, useTenantConfig } from "./TenantContext";
+import { COMIDA_MIN, TIPOS, jornadasDe } from "./asistencia";
 
 // ── Constantes ────────────────────────────────────────────────────────
 const ROLES_DISPONIBLES = ["cajero", "cocinero", "mesero", "repartidor", "limpieza", "jefe"];
@@ -104,10 +105,10 @@ export default function NominaPanel() {
   }, [tenantId]); // eslint-disable-line
 
   const SUB_TABS = [
-    { key: "empleados",  label: "👤 Empleados" },
-    { key: "asistencia", label: "🕐 Asistencia" },
-    { key: "adelantos",  label: "💸 Adelantos" },
-    { key: "nomina",     label: "📋 Nómina" },
+    { key: "empleados",  label: "Empleados" },
+    { key: "asistencia", label: "Asistencia" },
+    { key: "adelantos",  label: "Adelantos" },
+    { key: "nomina",     label: "Nómina" },
   ];
 
   if (loading) return <p style={{ padding: 40, color: G.textSub, textAlign: "center" }}>Cargando módulo de nómina…</p>;
@@ -163,7 +164,7 @@ function TabEmpleados({ G, colRef, tenantId, empleados }) {
           <Btn G={G} onClick={() => { setSelected(null); setShowForm(true); }}>+ Nuevo empleado</Btn>
         </div>
         {showForm && !selected && (
-          <EmpleadoForm G={G} colRef={colRef} tenantId={tenantId} onDone={() => setShowForm(false)} />
+          <EmpleadoForm G={G} colRef={colRef} tenantId={tenantId} empleados={empleados} onDone={() => setShowForm(false)} />
         )}
         {empleados.length === 0 && !showForm && (
           <Card G={G} style={{ textAlign: "center", padding: 40 }}>
@@ -210,7 +211,9 @@ function TabEmpleados({ G, colRef, tenantId, empleados }) {
           </div>
           <EmpleadoForm
             G={G} colRef={colRef} tenantId={tenantId}
+            key={selected.id}
             empleado={selected}
+            empleados={empleados}
             onDone={() => setSelected(null)}
           />
         </div>
@@ -219,7 +222,7 @@ function TabEmpleados({ G, colRef, tenantId, empleados }) {
   );
 }
 
-function EmpleadoForm({ G, colRef, tenantId, empleado, onDone }) {
+function EmpleadoForm({ G, colRef, tenantId, empleado, empleados, onDone }) {
   const [nombre, setNombre]       = useState(empleado?.nombre || "");
   const [pin, setPin]             = useState(empleado?.pin || "");
   const [showPin, setShowPin]     = useState(false);
@@ -241,6 +244,7 @@ function EmpleadoForm({ G, colRef, tenantId, empleado, onDone }) {
   const guardar = async () => {
     if (!nombre.trim()) { alert("El nombre es obligatorio."); return; }
     if (pin.length !== 4 || isNaN(Number(pin))) { alert("El PIN debe ser exactamente 4 dígitos."); return; }
+    if (empleados.some(x => x.pin === pin && x.id !== empleado?.id)) { alert("Ese PIN ya lo usa otro empleado."); return; }
     if (!sueldoBase || isNaN(parseFloat(sueldoBase))) { alert("Ingresa el sueldo base."); return; }
     setSaving(true);
     const data = {
@@ -294,7 +298,7 @@ function EmpleadoForm({ G, colRef, tenantId, empleado, onDone }) {
                 placeholder="••••"
                 maxLength={4}
                 inputMode="numeric"
-                style={{ paddingRight: 40 }}
+                style={{ paddingRight: 64 }}
               />
               <button
                 type="button"
@@ -306,7 +310,7 @@ function EmpleadoForm({ G, colRef, tenantId, empleado, onDone }) {
                 }}
                 title={showPin ? "Ocultar PIN" : "Mostrar PIN"}
               >
-                {showPin ? "🙈" : "👁️"}
+                {showPin ? "Ocultar" : "Ver"}
               </button>
             </div>
           </div>
@@ -382,7 +386,7 @@ function EmpleadoForm({ G, colRef, tenantId, empleado, onDone }) {
                 <Btn G={G} variant="ghost" onClick={() => setConfirmDel(false)}>Cancelar</Btn>
               </>
             ) : (
-              <Btn G={G} variant="ghost" onClick={() => setConfirmDel(true)}>🗑 Eliminar</Btn>
+              <Btn G={G} variant="ghost" onClick={() => setConfirmDel(true)}>Eliminar</Btn>
             )
           )}
           <Btn G={G} variant="ghost" onClick={onDone} style={{ marginLeft: "auto" }}>Cancelar</Btn>
@@ -435,28 +439,29 @@ function TabAsistencia({ G, colRef, tenantId, empleados }) {
     const q = query(
       colRef("asistencia"),
       where("creadoEn", ">=", Timestamp.fromDate(lunes)),
-      where("creadoEn", "<=", Timestamp.fromDate(domingo))
+      where("creadoEn", "<=", Timestamp.fromDate(new Date(domingo.getTime() + 12 * 3600 * 1000)))
     );
     const unsub = onSnapshot(q, snap => {
-      setRegistros(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      setRegistros(snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: "estimate" }) })));
       setLoadingR(false);
     }, () => setLoadingR(false));
     return unsub;
   }, [sKey, tenantId]); // eslint-disable-line
 
-  // Pivot: registros por empleadoId → por día (0-6 Lu-Do)
+  // Jornadas y faltas por empleado y día (0-6 = Lu-Do)
   const pivot = useMemo(() => {
     const p = {};
-    empleados.forEach(e => { p[e.id] = {}; for (let d = 0; d < 7; d++) p[e.id][d] = []; });
-    registros.forEach(r => {
-      if (!p[r.empleadoId]) p[r.empleadoId] = {};
-      const diaIdx = new Date(r.creadoEn.toDate()).getDay();
-      const diaLu = diaIdx === 0 ? 6 : diaIdx - 1;
-      if (!p[r.empleadoId][diaLu]) p[r.empleadoId][diaLu] = [];
-      p[r.empleadoId][diaLu].push(r);
+    const diaDe = (d) => (d.getDay() + 6) % 7;
+    empleados.forEach(e => {
+      const regs = registros.filter(r => r.empleadoId === e.id);
+      p[e.id] = {};
+      jornadasDe(regs).filter(j => j.inicio >= lunes && j.inicio <= domingo)
+        .forEach(j => { (p[e.id][diaDe(j.inicio)] ||= {}).jornada = j; });
+      regs.filter(r => r.tipo === "falta" && r.creadoEn.toDate() <= domingo)
+        .forEach(r => { (p[e.id][diaDe(r.creadoEn.toDate())] ||= {}).falta = r; });
     });
     return p;
-  }, [registros, empleados]);
+  }, [registros, empleados, sKey]); // eslint-disable-line
 
   const navSemana = (delta) => {
     const s = new Date(semana);
@@ -489,6 +494,10 @@ function TabAsistencia({ G, colRef, tenantId, empleados }) {
 
   return (
     <div>
+      <p style={{ color: G.textSub, fontSize: 12, margin: "0 0 12px" }}>
+        El personal marca desde el botón Checador del punto de venta. Comida: {COMIDA_MIN} minutos.
+        Toca una hora para corregirla o borrarla.
+      </p>
       {/* Navegación de semana */}
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 18 }}>
         <Btn G={G} variant="ghost" onClick={() => navSemana(-1)}>← Semana anterior</Btn>
@@ -543,84 +552,49 @@ function TabAsistencia({ G, colRef, tenantId, empleados }) {
                     <p style={{ margin: "2px 0 0", color: G.textSub, fontSize: 11 }}>{emp.rol}</p>
                   </td>
                   {[0, 1, 2, 3, 4, 5, 6].map(dIdx => {
-                    const regs = pivot[emp.id]?.[dIdx] || [];
+                    const { jornada: j, falta } = pivot[emp.id]?.[dIdx] || {};
                     const esDescanso = (emp.diasDescanso || []).includes(dIdx);
-                    const entrada = regs.find(r => r.tipo === "entrada");
-                    const salida = regs.find(r => r.tipo === "salida");
-                    const falta = regs.find(r => r.tipo === "falta");
                     const esHoy = dIdx === hoyIdx && esEstaSemana;
+                    const marcas = j ? [["entrada", j.entrada], ["comida_inicio", j.comidaInicio],
+                      ["comida_fin", j.comidaFin], ["salida", j.salida]].filter(x => x[1]) : [];
 
                     return (
-                      <td key={dIdx} style={{
-                        padding: "8px 6px", textAlign: "center",
-                        background: esHoy ? `${G.gold}08` : "transparent",
-                      }}>
-                        {esDescanso && !entrada && !falta && (
-                          <span style={{ color: "#8e9eab", fontSize: 11, fontStyle: "italic" }}>descanso</span>
-                        )}
+                      <td key={dIdx} style={{ padding: "8px 4px", textAlign: "center", verticalAlign: "top",
+                        background: esHoy ? `${G.gold}12` : "transparent" }}>
                         {falta && (
                           <div>
                             <span style={{ background: "#fdecea", color: "#c0392b", borderRadius: 8, padding: "2px 8px", fontSize: 11, fontWeight: 800 }}>
-                              ✗ Falta
+                              Falta
                             </span>
                             <button onClick={() => eliminarRegistro(falta.id)} style={{
                               display: "block", margin: "3px auto 0", background: "none", border: "none",
-                              color: "#aaa", fontSize: 10, cursor: "pointer",
+                              color: "#888", fontSize: 10, cursor: "pointer",
                             }}>borrar</button>
                           </div>
                         )}
-                        {!esDescanso && !falta && (
-                          <div style={{ display: "flex", flexDirection: "column", gap: 2, alignItems: "center" }}>
-                            {entrada && (
-                              editando?.id === entrada.id ? (
-                                <div style={{ display: "flex", flexDirection: "column", gap: 3, alignItems: "center" }}>
-                                  <input
-                                    type="time"
-                                    value={editando.valor}
-                                    onChange={e => setEditando(p => ({ ...p, valor: e.target.value }))}
-                                    style={{ width: 80, padding: "2px 4px", borderRadius: 6, border: `1.5px solid ${G.gold}`, fontSize: 11, fontWeight: 800, color: G.dark }}
-                                  />
-                                  <div style={{ display: "flex", gap: 3 }}>
-                                    <button onClick={guardarEdicion} style={{ padding: "2px 7px", borderRadius: 6, border: "none", background: "#27ae60", color: "#fff", fontWeight: 800, fontSize: 10, cursor: "pointer" }}>✓</button>
-                                    <button onClick={() => setEditando(null)} style={{ padding: "2px 6px", borderRadius: 6, border: "none", background: "#eee", color: "#666", fontWeight: 700, fontSize: 10, cursor: "pointer" }}>✕</button>
-                                  </div>
-                                </div>
-                              ) : (
-                                <button
-                                  onClick={() => iniciarEdicion(entrada)}
-                                  title="Editar hora de entrada"
-                                  style={{ background: "#eafaf1", color: "#27ae60", borderRadius: 8, padding: "2px 7px", fontSize: 10, fontWeight: 800, border: "none", cursor: "pointer" }}>
-                                  ↑ {fmtHora(entrada.creadoEn.toDate())}
-                                </button>
-                              )
-                            )}
-                            {salida && (
-                              editando?.id === salida.id ? (
-                                <div style={{ display: "flex", flexDirection: "column", gap: 3, alignItems: "center" }}>
-                                  <input
-                                    type="time"
-                                    value={editando.valor}
-                                    onChange={e => setEditando(p => ({ ...p, valor: e.target.value }))}
-                                    style={{ width: 80, padding: "2px 4px", borderRadius: 6, border: `1.5px solid #e67e22`, fontSize: 11, fontWeight: 800, color: G.dark }}
-                                  />
-                                  <div style={{ display: "flex", gap: 3 }}>
-                                    <button onClick={guardarEdicion} style={{ padding: "2px 7px", borderRadius: 6, border: "none", background: "#e67e22", color: "#fff", fontWeight: 800, fontSize: 10, cursor: "pointer" }}>✓</button>
-                                    <button onClick={() => setEditando(null)} style={{ padding: "2px 6px", borderRadius: 6, border: "none", background: "#eee", color: "#666", fontWeight: 700, fontSize: 10, cursor: "pointer" }}>✕</button>
-                                  </div>
-                                </div>
-                              ) : (
-                                <button
-                                  onClick={() => iniciarEdicion(salida)}
-                                  title="Editar hora de salida"
-                                  style={{ background: "#fff8ee", color: "#e67e22", borderRadius: 8, padding: "2px 7px", fontSize: 10, fontWeight: 800, border: "none", cursor: "pointer" }}>
-                                  ↓ {fmtHora(salida.creadoEn.toDate())}
-                                </button>
-                              )
-                            )}
-                            {!entrada && !salida && (
-                              <span style={{ color: "#ccc", fontSize: 11 }}>—</span>
-                            )}
+                        {marcas.map(([tipo, r]) => editando?.id === r.id ? (
+                          <div key={tipo} style={{ marginBottom: 3 }}>
+                            <input type="time" value={editando.valor} aria-label={TIPOS[tipo]}
+                              onChange={e => setEditando(p => ({ ...p, valor: e.target.value }))}
+                              style={{ width: 84, padding: "2px 4px", borderRadius: 6, border: `1.5px solid ${G.gold}`, fontSize: 11 }} />
+                            <div style={{ display: "flex", gap: 3, justifyContent: "center" }}>
+                              <button onClick={guardarEdicion} style={{ fontSize: 10, cursor: "pointer" }}>Guardar</button>
+                              <button onClick={() => { eliminarRegistro(r.id); setEditando(null); }} style={{ fontSize: 10, cursor: "pointer", color: "#c0392b" }}>Borrar</button>
+                              <button onClick={() => setEditando(null)} style={{ fontSize: 10, cursor: "pointer" }}>✕</button>
+                            </div>
                           </div>
+                        ) : (
+                          <button key={tipo} onClick={() => iniciarEdicion(r)} title={`Editar: ${TIPOS[tipo]}`} style={{
+                            display: "block", margin: "0 auto 2px", background: "none", border: "none", cursor: "pointer",
+                            fontSize: 10.5, color: G.dark, whiteSpace: "nowrap" }}>
+                            {{ entrada: "Ent", comida_inicio: "Com", comida_fin: "Reg", salida: "Sal" }[tipo]} {fmtHora(r.creadoEn.toDate())}
+                          </button>
+                        ))}
+                        {j?.excesoComidaMin > 0 && (
+                          <span style={{ color: "#c0392b", fontSize: 10, fontWeight: 800 }}>+{j.excesoComidaMin} min comida</span>
+                        )}
+                        {!j && !falta && (
+                          <span style={{ color: "#999", fontSize: 11 }}>{esDescanso ? "descanso" : "—"}</span>
                         )}
                       </td>
                     );
@@ -636,21 +610,28 @@ function TabAsistencia({ G, colRef, tenantId, empleados }) {
                           style={{
                             padding: "4px 8px", borderRadius: 7, border: "none", cursor: "pointer",
                             background: "#eafaf1", color: "#27ae60", fontWeight: 800, fontSize: 11,
-                          }}>↑ Entrada</button>
+                          }}>Entrada</button>
+                        {["comida_inicio", "comida_fin"].map(t => (
+                          <button key={t} onClick={() => registrarAsistencia(emp, t)}
+                            disabled={registrando[`${emp.id}-${t}`]}
+                            style={{ padding: "4px 8px", borderRadius: 7, border: "none", cursor: "pointer",
+                              background: G.warmGray, color: G.dark, fontWeight: 800, fontSize: 11 }}>
+                            {t === "comida_inicio" ? "Comida" : "Regreso"}</button>
+                        ))}
                         <button
                           onClick={() => registrarAsistencia(emp, "salida")}
                           disabled={registrando[`${emp.id}-salida`]}
                           style={{
                             padding: "4px 8px", borderRadius: 7, border: "none", cursor: "pointer",
                             background: "#fff8ee", color: "#e67e22", fontWeight: 800, fontSize: 11,
-                          }}>↓ Salida</button>
+                          }}>Salida</button>
                         <button
                           onClick={() => registrarAsistencia(emp, "falta")}
                           disabled={registrando[`${emp.id}-falta`]}
                           style={{
                             padding: "4px 8px", borderRadius: 7, border: "none", cursor: "pointer",
                             background: "#fdecea", color: "#c0392b", fontWeight: 800, fontSize: 11,
-                          }}>✗ Falta</button>
+                          }}>Falta</button>
                       </div>
                     </td>
                   )}
@@ -810,7 +791,7 @@ function TabAdelantos({ G, colRef, tenantId, empleados }) {
                 {a.nota && <p style={{ margin: "3px 0 0", color: G.textSub, fontSize: 11, fontStyle: "italic" }}>{a.nota}</p>}
                 <p style={{ margin: "3px 0 0", color: G.textSub, fontSize: 10 }}>
                   {a.creadoEn?.toDate ? fmt(a.creadoEn.toDate()) : "—"}
-                  {a.descontado && <span style={{ color: "#27ae60", marginLeft: 8, fontWeight: 700 }}>✓ Descontado</span>}
+                  {a.descontado && <span style={{ color: "#27ae60", marginLeft: 8, fontWeight: 700 }}>Descontado</span>}
                 </p>
               </div>
               <div style={{ textAlign: "right" }}>
@@ -822,7 +803,7 @@ function TabAdelantos({ G, colRef, tenantId, empleados }) {
                     <button onClick={() => marcarDescontado(a.id)} style={{
                       padding: "3px 9px", borderRadius: 6, border: "none",
                       background: "#eafaf1", color: "#27ae60", fontWeight: 800, fontSize: 11, cursor: "pointer",
-                    }}>✓ Marcar descontado</button>
+                    }}>Marcar descontado</button>
                     <button onClick={() => eliminar(a.id)} style={{
                       padding: "3px 7px", borderRadius: 6, border: "none",
                       background: "#fdecea", color: "#c0392b", fontSize: 11, cursor: "pointer",
@@ -865,7 +846,7 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
     const qA = query(
       colRef("asistencia"),
       where("creadoEn", ">=", Timestamp.fromDate(lunes)),
-      where("creadoEn", "<=", Timestamp.fromDate(domingo))
+      where("creadoEn", "<=", Timestamp.fromDate(new Date(domingo.getTime() + 12 * 3600 * 1000)))
     );
 
     // Cargar adelantos pendientes
@@ -895,7 +876,8 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
         // Inicializar defaults: calcular si empleado no tuvo faltas → bono asistencia on
         const bonA = {}, bonE = {};
         empleados.forEach(e => {
-          const faltas = snapA.docs.filter(d => d.data().empleadoId === e.id && d.data().tipo === "falta").length;
+          const faltas = snapA.docs.filter(d => d.data().empleadoId === e.id && d.data().tipo === "falta"
+            && d.data().creadoEn?.toDate() <= domingo).length;
           bonA[e.id] = {
             asistencia: faltas === 0 && (e.bonoAsistencia || 0) > 0,
             productividad: false, // productividad siempre empieza en false, jefe decide
@@ -914,20 +896,18 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
   const lineas = useMemo(() => {
     return empleados.map(emp => {
       const regsEmp = asistencias.filter(r => r.empleadoId === emp.id);
-      const entradas = regsEmp.filter(r => r.tipo === "entrada").length;
-      const faltas = regsEmp.filter(r => r.tipo === "falta").length;
+      const jornadas = jornadasDe(regsEmp).filter(j => j.inicio >= lunes && j.inicio <= domingo);
+      const faltas = regsEmp.filter(r => r.tipo === "falta" && r.creadoEn?.toDate() <= domingo).length;
 
       // Días laborables esperados = días totales de la semana - días de descanso
-      const diasDescanso = (emp.diasDescanso || []).length;
-      const diasEsperados = 7 - diasDescanso;
+      const diasEsperados = 7 - (emp.diasDescanso || []).length;
 
-      // Horas trabajadas (simplificado: pares entrada/salida por día)
-      let horasTrabajadas = 0;
-      const [heH, heM] = (emp.horaEntrada || "08:00").split(":").map(Number);
-      const [hsH, hsM] = (emp.horaSalida || "17:00").split(":").map(Number);
-      const horasPorDia = ((hsH * 60 + hsM) - (heH * 60 + heM)) / 60;
-      const diasAsistidos = Math.max(0, entradas);
-      horasTrabajadas = diasAsistidos * horasPorDia;
+      // Un día cuenta una sola vez aunque haya marcas repetidas
+      const diasAsistidos = new Set(jornadas.map(j => j.inicio.toDateString())).size;
+      // Horas reales (entrada a salida, sin la comida)
+      const horasTrabajadas = jornadas.reduce((s, j) => s + j.trabajadoMin, 0) / 60;
+      const excesoComidaMin = jornadas.reduce((s, j) => s + j.excesoComidaMin, 0);
+      const sinSalida = jornadas.filter(j => !j.salida).length;
 
       // Sueldo proporcional (sueldo base × días asistidos / días esperados)
       const sueldoBase = emp.sueldoBase || 0;
@@ -957,6 +937,8 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
         diasAsistidos,
         faltas,
         horasTrabajadas: parseFloat(horasTrabajadas.toFixed(1)),
+        excesoComidaMin,
+        sinSalida,
         sueldoProporcional: parseFloat(sueldoProporcional.toFixed(2)),
         bonoAsistenciaBase: bonA,
         bonoProductividadBase: bonP,
@@ -969,9 +951,11 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
         totalNeto: parseFloat(totalNeto.toFixed(2)),
       };
     });
-  }, [empleados, asistencias, adelantos, bonosAprobados, bonosExtra]);
+  }, [empleados, asistencias, adelantos, bonosAprobados, bonosExtra, sKey]); // eslint-disable-line
 
-  const totalNomina = lineas.reduce((s, l) => s + l.totalNeto, 0);
+  // Una nómina cerrada se muestra tal como se guardó (con sus adelantos)
+  const filas = nominaGuardada?.lineas || lineas;
+  const totalNomina = filas.reduce((s, l) => s + l.totalNeto, 0);
 
   const guardarNomina = async () => {
     setSaving(true);
@@ -1014,7 +998,7 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
           </p>
           {nominaGuardada && (
             <span style={{ background: "#27ae60", color: "#fff", borderRadius: 8, padding: "2px 10px", fontSize: 10, fontWeight: 800 }}>
-              ✓ NÓMINA CERRADA
+              NÓMINA CERRADA
             </span>
           )}
           {!nominaGuardada && esSabado && semanaKey(lunesDe()) === sKey && (
@@ -1034,7 +1018,7 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
           {!nominaGuardada && (
             <Card G={G} style={{ marginBottom: 16, background: "#fffdf0", border: `1px solid ${G.gold}` }}>
               <p style={{ margin: "0 0 6px", fontWeight: 800, color: G.dark, fontSize: 13 }}>
-                ⚡ Revisa los bonos antes de cerrar
+                Revisa los bonos antes de cerrar
               </p>
               <p style={{ margin: 0, color: G.textSub, fontSize: 12 }}>
                 El bono de asistencia se activa automáticamente si el empleado no tuvo faltas.
@@ -1057,7 +1041,7 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
                 </tr>
               </thead>
               <tbody>
-                {lineas.map((l, i) => (
+                {filas.map((l, i) => (
                   <tr key={l.empleadoId} style={{ borderTop: `1px solid ${G.divider}`, background: i % 2 === 0 ? "#fff" : G.offWhite }}>
                     <td style={{ padding: "10px 10px" }}>
                       <p style={{ margin: 0, fontWeight: 700, color: G.dark, fontSize: 13 }}>{l.nombre}</p>
@@ -1074,7 +1058,11 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
                         {l.faltas > 0 && ` (${l.faltas}F)`}
                       </span>
                     </td>
-                    <td style={{ padding: "10px 10px", textAlign: "center", color: G.textSub }}>{l.horasTrabajadas}h</td>
+                    <td style={{ padding: "10px 10px", textAlign: "center", color: G.textSub }}>
+                      {l.horasTrabajadas}h
+                      {l.excesoComidaMin > 0 && <div style={{ color: "#c0392b", fontSize: 10 }}>+{l.excesoComidaMin} min comida</div>}
+                      {l.sinSalida > 0 && <div style={{ color: "#c0392b", fontSize: 10 }}>{l.sinSalida} sin salida</div>}
+                    </td>
                     <td style={{ padding: "10px 10px", color: G.dark, fontWeight: 700, fontFamily: "Georgia,serif" }}>
                       {MXN(l.sueldoProporcional)}
                     </td>
@@ -1093,7 +1081,7 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
                             color: l.bonoAsistenciaAplicado ? "#27ae60" : "#aaa",
                             fontWeight: 800, fontSize: 11,
                           }}>
-                          {l.bonoAsistenciaAplicado ? `✓ ${MXN(l.bonoAsistenciaBase)}` : `✗ ${MXN(l.bonoAsistenciaBase)}`}
+                          {l.bonoAsistenciaAplicado ? `Sí ${MXN(l.bonoAsistenciaBase)}` : `No ${MXN(l.bonoAsistenciaBase)}`}
                         </button>
                       )}
                       {nominaGuardada && (
@@ -1118,7 +1106,7 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
                             color: l.bonoProductividadAplicado ? "#2980b9" : "#aaa",
                             fontWeight: 800, fontSize: 11,
                           }}>
-                          {l.bonoProductividadAplicado ? `✓ ${MXN(l.bonoProductividadBase)}` : `✗ ${MXN(l.bonoProductividadBase)}`}
+                          {l.bonoProductividadAplicado ? `Sí ${MXN(l.bonoProductividadBase)}` : `No ${MXN(l.bonoProductividadBase)}`}
                         </button>
                       )}
                       {nominaGuardada && (
@@ -1191,7 +1179,7 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
           {!nominaGuardada && (
             <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
               <Btn G={G} variant="green" onClick={guardarNomina} disabled={saving} style={{ padding: "12px 28px", fontSize: 14 }}>
-                {saving ? "Cerrando nómina…" : "✓ Cerrar y guardar nómina"}
+                {saving ? "Cerrando nómina…" : "Cerrar y guardar nómina"}
               </Btn>
               <p style={{ color: G.textSub, fontSize: 12, margin: 0 }}>
                 Al cerrar, los adelantos pendientes se marcarán como descontados automáticamente.
@@ -1202,15 +1190,15 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
           {nominaGuardada && (
             <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
               <button
-                onClick={() => exportarCSV(lineas, lunes, domingo, totalNomina)}
+                onClick={() => exportarCSV(filas, lunes, domingo, totalNomina)}
                 style={{
                   padding: "10px 20px", borderRadius: 9, border: "none",
                   background: "#27ae60", color: "#fff", fontWeight: 800, fontSize: 13, cursor: "pointer",
                 }}>
-                📥 Exportar CSV
+                Exportar CSV
               </button>
               <p style={{ color: "#27ae60", fontSize: 13, fontWeight: 700, margin: 0 }}>
-                ✓ Nómina cerrada. Solo lectura.
+                Nómina cerrada. Solo lectura.
               </p>
             </div>
           )}

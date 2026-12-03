@@ -18,16 +18,16 @@ export const db = getFirestore(firebaseApp);
 
 // ── Paleta por defecto (fallback para todos los tenants) ─────────────
 export const G_DEFAULT = {
-  gold:      "#B8892A",
-  goldLight: "#C9A84C",
-  goldBg:    "#7a4f1e",
-  dark:      "#1C1208",
-  offWhite:  "#F5F1EA",
-  warmGray:  "#E8E2D8",
-  textMain:  "#1C1208",
-  textSub:   "#5a4a2a",
-  divider:   "#D4C4A0",
-  cardBg:    "#FDFAF4",
+  gold:      "#C28E43",
+  goldLight: "#E2BC7E",
+  goldBg:    "#8A5A2B",
+  dark:      "#0A0A0A",
+  offWhite:  "#F7F5F1",
+  warmGray:  "#EDEAE4",
+  textMain:  "#0A0A0A",
+  textSub:   "#4A443B",
+  divider:   "#DDD4C4",
+  cardBg:    "#FFFFFF",
   green:     "#25D366",
 };
 

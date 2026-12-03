@@ -42,9 +42,9 @@ const S = {
 
 // ── Planes disponibles ───────────────────────────────────────────────
 const PLANES = [
-  { id:"basico",     label:"Básico",     precio:299,  color:S.textSub,  icon:"⚡" },
-  { id:"pro",        label:"Pro",        precio:599,  color:S.purple,   icon:"🚀" },
-  { id:"enterprise", label:"Enterprise", precio:999,  color:S.gold,     icon:"👑" },
+  { id:"basico",     label:"Básico",     precio:299,  color:S.textSub },
+  { id:"pro",        label:"Pro",        precio:599,  color:S.purple },
+  { id:"enterprise", label:"Enterprise", precio:999,  color:S.gold },
 ];
 
 const PLAN_MAP = Object.fromEntries(PLANES.map(p => [p.id, p]));
@@ -83,7 +83,6 @@ function SALogin({ onLogin }) {
         width:"100%", maxWidth:360, border:`1px solid ${S.border}` }}>
 
         <div style={{ textAlign:"center", marginBottom:28 }}>
-          <p style={{ fontSize:36, margin:"0 0 6px" }}>⚙️</p>
           <p style={{ color:S.text, fontSize:20, fontWeight:800, margin:0 }}>
             SaaS Control Center
           </p>
@@ -138,12 +137,12 @@ function MetricsStrip({ tenants }) {
   const arr        = mrr * 12;
 
   const cards = [
-    { label:"Restaurantes",  value:tenants.length,              color:S.accent,  icon:"🏪" },
-    { label:"Activos",       value:activos.length,              color:S.green,   icon:"✅" },
-    { label:"Suspendidos",   value:suspendidos.length,          color:S.red,     icon:"🚫" },
-    { label:"En prueba",     value:prueba.length,               color:S.yellow,  icon:"⏳" },
-    { label:"MRR",           value:`$${mrr.toLocaleString()}`,  color:S.gold,    icon:"💰" },
-    { label:"ARR estimado",  value:`$${arr.toLocaleString()}`,  color:S.purple,  icon:"📈" },
+    { label:"Restaurantes",  value:tenants.length,              color:S.accent },
+    { label:"Activos",       value:activos.length,              color:S.green },
+    { label:"Suspendidos",   value:suspendidos.length,          color:S.red },
+    { label:"En prueba",     value:prueba.length,               color:S.yellow },
+    { label:"MRR",           value:`$${mrr.toLocaleString()}`,  color:S.gold },
+    { label:"ARR estimado",  value:`$${arr.toLocaleString()}`,  color:S.purple },
   ];
 
   return (
@@ -154,7 +153,7 @@ function MetricsStrip({ tenants }) {
         <div key={c.label} style={{ background:S.surface, borderRadius:10,
           padding:"14px 16px", border:`1px solid ${S.border}` }}>
           <p style={{ color:S.textSub, fontSize:11, margin:"0 0 4px",
-            fontWeight:600, letterSpacing:.5 }}>{c.icon} {c.label.toUpperCase()}</p>
+            fontWeight:600, letterSpacing:.5 }}>{c.label.toUpperCase()}</p>
           <p style={{ color:c.color, fontWeight:900, fontSize:22, margin:0,
             fontFamily:"Georgia, serif" }}>{c.value}</p>
         </div>
@@ -268,7 +267,7 @@ function NewTenantModal({ onClose, onCreated }) {
 
         <div style={{ display:"flex", alignItems:"center", marginBottom:20 }}>
           <p style={{ color:S.text, fontWeight:800, fontSize:17, margin:0 }}>
-            🏪 Registrar nuevo restaurante
+            Registrar nuevo restaurante
           </p>
           <button onClick={onClose} style={{ marginLeft:"auto", background:"none",
             border:"none", color:S.textSub, fontSize:20, cursor:"pointer" }}>✕</button>
@@ -324,7 +323,6 @@ function NewTenantModal({ onClose, onCreated }) {
                 background: form.plan === p.id ? `${p.color}22` : S.surface2,
                 color: form.plan === p.id ? p.color : S.textSub,
                 fontWeight:700, fontSize:12, textAlign:"center" }}>
-                <p style={{ margin:"0 0 2px", fontSize:16 }}>{p.icon}</p>
                 <p style={{ margin:"0 0 2px" }}>{p.label}</p>
                 <p style={{ margin:0, fontWeight:900 }}>${p.precio}/mes</p>
               </button>
@@ -367,7 +365,7 @@ function NewTenantModal({ onClose, onCreated }) {
           width:"100%", padding:"12px", borderRadius:8, border:"none",
           background: saving ? S.border : S.green, color:"#fff",
           fontWeight:900, fontSize:14, cursor: saving ? "not-allowed" : "pointer" }}>
-          {saving ? "Creando…" : "✓ Crear restaurante"}
+          {saving ? "Creando…" : "Crear restaurante"}
         </button>
 
         <p style={{ color:S.textSub, fontSize:11, marginTop:12, lineHeight:1.5 }}>
@@ -400,7 +398,7 @@ function TenantRow({ tenant, onSuspend, onActivate, onEdit }) {
   const menuUrl  = `${window.location.origin}/?rest=${tenant.id}`;
 
   const copyLink = (url) => {
-    navigator.clipboard?.writeText(url).then(() => alert("Link copiado ✓"));
+    navigator.clipboard?.writeText(url).then(() => alert("Link copiado"));
   };
 
   return (
@@ -424,7 +422,7 @@ function TenantRow({ tenant, onSuspend, onActivate, onEdit }) {
         {/* Plan */}
         <td style={{ padding:"12px 14px" }}>
           <span style={{ color:plan.color, fontWeight:800, fontSize:12 }}>
-            {plan.icon} {plan.label}
+            {plan.label}
           </span>
           <p style={{ color:S.textSub, fontSize:11, margin:"2px 0 0" }}>
             ${(tenant.planPrecio || plan.precio).toLocaleString()}/mes
@@ -565,7 +563,7 @@ function TenantsTable({ tenants, onSuspend, onActivate }) {
       <div style={{ padding:"14px 16px", borderBottom:`1px solid ${S.border}`,
         display:"flex", gap:10, flexWrap:"wrap", alignItems:"center" }}>
         <input value={search} onChange={e => setSearch(e.target.value)}
-          placeholder="🔍  Buscar por nombre o ID…"
+          placeholder="Buscar por nombre o ID…"
           style={{ flex:1, minWidth:180, padding:"7px 12px", borderRadius:7,
             border:`1px solid ${S.border}`, background:S.surface2,
             color:S.text, fontSize:13, fontFamily:"inherit", outline:"none" }} />
@@ -573,7 +571,7 @@ function TenantsTable({ tenants, onSuspend, onActivate }) {
         <select value={planFilter} onChange={e => setPlanFilter(e.target.value)}
           style={filterSelect}>
           <option value="todos">Todos los planes</option>
-          {PLANES.map(p => <option key={p.id} value={p.id}>{p.icon} {p.label}</option>)}
+          {PLANES.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
         </select>
 
         <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
@@ -684,7 +682,6 @@ function SADashboard({ onLogout }) {
       <div style={{ background:S.surface, borderBottom:`1px solid ${S.border}`,
         padding:"0 24px", display:"flex", alignItems:"center",
         height:58, boxSizing:"border-box", gap:12 }}>
-        <span style={{ fontSize:20 }}>⚙️</span>
         <p style={{ color:S.text, fontWeight:800, fontSize:16, margin:0 }}>
           SaaS Control Center
         </p>
@@ -717,7 +714,6 @@ function SADashboard({ onLogout }) {
           <div style={{ background:S.greenBg, border:`1px solid ${S.greenBdr}`,
             borderRadius:10, padding:"12px 16px", marginBottom:16,
             display:"flex", alignItems:"center", gap:12 }}>
-            <span style={{ fontSize:20 }}></span>
             <div style={{ flex:1 }}>
               <p style={{ color:S.green, fontWeight:800, fontSize:13, margin:0 }}>
                 Restaurante creado exitosamente

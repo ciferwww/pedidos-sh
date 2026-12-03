@@ -1,0 +1,612 @@
+import { useState, useEffect, useRef } from "react";
+import { onSnapshot, addDoc, getDoc, serverTimestamp } from "firebase/firestore";
+import { useTenant } from "./TenantContext";
+import { FONT_DISPLAY, FONT_BODY, FoodImg } from "./Landing";
+import Checador from "./Checador";
+import {
+  PROTEINS_SUSHI, PROTEINS_BURGER, PROTEINS_PLAT, SAUCES_BONELESS, SAUCES_ROLL, SUSHI_EXTRAS,
+  BOMBA_PRICE, EXTRA_SUSHI, EXTRA_PLAT, MXN, redondear, sinEmoji, camposPeriodo, nuevoTurno,
+} from "./pedidos";
+
+// ── Punto de venta ───────────────────────────────────────────────────
+// Mismo diseño que el menú del cliente. Lee /productos y /paquetes en vivo.
+const COMBOS = "__combos";
+const PREPARACIONES_POS = ["Natural","Empanizado","Mitad y Mitad"];
+const PAGOS = [["efectivo","Efectivo"],["transferencia","Transferencia"],["terminal","Terminal"]];
+const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+const necesitaOpciones = (p) =>
+  p.hasProtein || p.hasBurgerProtein || p.sauceOptions || p.isSushi || p.hasExtras;
+
+function useIsMobile(bp = 860) {
+  const [m, setM] = useState(() => window.innerWidth < bp);
+  useEffect(() => {
+    const on = () => setM(window.innerWidth < bp);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, [bp]);
+  return m;
+}
+
+const css = (G) => `
+  .pos-root { font-family:${FONT_BODY}; background:${G.offWhite}; display:grid; grid-template-columns:minmax(0,1fr) 370px; }
+  .pos-root button, .pos-root input, .pos-root textarea { font-family:inherit; }
+  .pos-root button:focus-visible { outline:2px solid ${G.gold}; outline-offset:2px; }
+  .pos-menu { overflow-y:auto; min-height:0; }
+  .pos-bar { position:sticky; top:0; z-index:5; background:${G.offWhite}; border-bottom:1px solid ${G.divider}; padding:12px 16px; }
+  .pos-cats { display:flex; gap:8px; overflow-x:auto; padding-top:10px; scrollbar-width:none; }
+  .pos-pill { padding:9px 16px; border-radius:22px; cursor:pointer; white-space:nowrap; font-weight:600; font-size:13px;
+    border:1.5px solid ${G.divider}; background:#fff; color:${G.textSub}; }
+  .pos-pill.on { background:${G.gold}; border-color:${G.gold}; color:${G.dark}; }
+  .pos-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(165px,1fr)); gap:12px; padding:16px; }
+  .pos-card { text-align:left; padding:0; cursor:pointer; background:${G.cardBg}; border:1px solid ${G.divider}; border-radius:16px;
+    overflow:hidden; display:flex; flex-direction:column; transition:transform .2s, box-shadow .2s, border-color .2s; }
+  .pos-card:hover { transform:translateY(-3px); border-color:${G.gold}; box-shadow:0 12px 26px rgba(10,10,10,.14); }
+  .pos-card:active { transform:scale(.97); }
+  .pos-card-img { position:relative; aspect-ratio:16/10; background:${G.warmGray}; overflow:hidden; }
+  .pos-card-img > img { width:100%; height:100%; object-fit:cover; display:block; }
+  .pos-card-name { font-family:${FONT_DISPLAY}; font-size:19px; font-weight:700; line-height:1.1; color:${G.dark}; margin:0 0 6px; }
+  .pos-cart { background:${G.cardBg}; border-left:1px solid ${G.divider}; display:flex; flex-direction:column; min-height:0; }
+  .pos-overlay { position:fixed; inset:0; background:rgba(10,10,10,.72); z-index:500; display:flex; align-items:center; justify-content:center; padding:12px; }
+  .pos-sheet { background:${G.offWhite}; width:100%; max-width:480px; max-height:92vh; border-radius:20px; overflow:hidden; display:flex; flex-direction:column; }
+  .pos-input { width:100%; box-sizing:border-box; padding:10px 12px; border-radius:10px; border:1.5px solid ${G.divider}; background:#fff; color:${G.dark}; font-size:14px; }
+  .pos-qty { width:34px; height:34px; border-radius:50%; border:1.5px solid ${G.divider}; background:#fff; color:${G.dark}; font-size:17px; cursor:pointer; }
+  @media (max-width:859px) {
+    .pos-root { display:block; }
+    .pos-menu { overflow:visible; }
+    .pos-cart { border-left:none; border-top:3px solid ${G.gold}; }
+    .pos-bar { position:static; }
+  }
+  @media (prefers-reduced-motion: reduce) { .pos-card { transition:none; } }
+`;
+
+function Pill({ on, children, ...props }) {
+  return <button type="button" className={`pos-pill ${on ? "on" : ""}`} aria-pressed={on} {...props}>{children}</button>;
+}
+
+function Grupo({ titulo, hint, children, G }) {
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <p style={{ margin: "0 0 8px", fontWeight: 700, fontSize: 14, color: G.dark }}>
+        {titulo} {hint && <span style={{ fontWeight: 400, fontSize: 12, color: G.textSub }}>{hint}</span>}
+      </p>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>{children}</div>
+    </div>
+  );
+}
+
+function Hoja({ titulo, onClose, G, children, pie }) {
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="pos-overlay">
+      <div className="pos-sheet" role="dialog" aria-label={titulo}>
+        <div style={{ background: G.dark, borderBottom: `3px solid ${G.gold}`, padding: "14px 18px",
+          display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+          <p style={{ margin: 0, color: G.goldLight, fontFamily: FONT_DISPLAY, fontSize: 24, fontWeight: 700 }}>{titulo}</p>
+          <button onClick={onClose} aria-label="Cerrar" style={{ background: "none", border: "none",
+            color: "#ccc", fontSize: 18, cursor: "pointer" }}>✕</button>
+        </div>
+        <div style={{ padding: 18, overflowY: "auto", flex: 1 }}>{children}</div>
+        {pie && <div style={{ padding: "12px 18px 16px", borderTop: `1px solid ${G.divider}`, background: "#fff" }}>{pie}</div>}
+      </div>
+    </div>
+  );
+}
+
+const principal = (G, off) => ({
+  width: "100%", padding: "14px 16px", borderRadius: 12, border: "none", fontWeight: 700, fontSize: 15,
+  background: off ? "#d9d4ca" : G.gold, color: off ? "#7d766a" : G.dark, cursor: off ? "not-allowed" : "pointer",
+});
+
+// ── Opciones de un platillo (mismas reglas y precios que el menú web) ──
+function Opciones({ item, onAdd, onClose, G }) {
+  const [protein, setProtein] = useState("");
+  const [salsa, setSalsa] = useState("");
+  const [prep, setPrep] = useState("");
+  const [alga, setAlga] = useState(true);
+  const [bomba, setBomba] = useState(false);
+  const [extras, setExtras] = useState([]);
+  const [platExtras, setPlatExtras] = useState([]);
+  const [nota, setNota] = useState("");
+  const [qty, setQty] = useState(1);
+  const [error, setError] = useState("");
+
+  const proteinas = item.hasBurgerProtein ? PROTEINS_BURGER : item.hasProtein ? PROTEINS_SUSHI : [];
+  const precio = redondear(Number(item.price) + (bomba ? BOMBA_PRICE : 0)
+    + extras.length * EXTRA_SUSHI + platExtras.length * EXTRA_PLAT);
+  const alternar = (set) => (v) => set(p => p.includes(v) ? p.filter(x => x !== v) : [...p, v]);
+
+  const agregar = () => {
+    if (proteinas.length && !protein) return setError("Elige la proteína.");
+    if (item.sauceOptions && !salsa) return setError("Elige la salsa.");
+    if (item.isSushi && !prep) return setError("Elige la preparación.");
+    onAdd({
+      uid: uid(), productoId: item.id, nombre: item.name, categoria: item.categoria || "Otros",
+      precio, cantidad: qty, protein, salsa, preparacion: prep, alga: item.isSushi ? alga : null,
+      bomba, extras, platExtras, nota: nota.trim(),
+    });
+    onClose();
+  };
+
+  return (
+    <Hoja titulo={item.name} onClose={onClose} G={G} pie={<>
+      {error && <p role="alert" style={{ color: "#c0392b", fontWeight: 700, fontSize: 13, margin: "0 0 8px" }}>{error}</p>}
+      <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+        <button className="pos-qty" onClick={() => setQty(q => Math.max(1, q - 1))} aria-label="Menos">−</button>
+        <strong style={{ minWidth: 20, textAlign: "center" }}>{qty}</strong>
+        <button className="pos-qty" onClick={() => setQty(q => q + 1)} aria-label="Más">+</button>
+        <button id="btn-quick-confirm" onClick={agregar} style={principal(G)}>Agregar · {MXN(precio * qty)}</button>
+      </div>
+    </>}>
+      {proteinas.length > 0 && <Grupo G={G} titulo="Proteína">
+        {proteinas.map(p => <Pill key={p} on={protein === p} onClick={() => { setProtein(p); setError(""); }}>{p}</Pill>)}
+      </Grupo>}
+      {item.isSushi && <Grupo G={G} titulo="Preparación">
+        {PREPARACIONES_POS.map(p => <Pill key={p} on={prep === p} onClick={() => { setPrep(p); setError(""); }}>{p}</Pill>)}
+      </Grupo>}
+      {item.sauceOptions && <Grupo G={G} titulo="Salsa">
+        {(item.sauceOptions === "roll" ? SAUCES_ROLL : SAUCES_BONELESS).map(s =>
+          <Pill key={s} on={salsa === s} onClick={() => { setSalsa(s); setError(""); }}>{s}</Pill>)}
+      </Grupo>}
+      {item.isSushi && <>
+        <Grupo G={G} titulo="Alga">
+          <Pill on={alga} onClick={() => setAlga(true)}>Con alga</Pill>
+          <Pill on={!alga} onClick={() => setAlga(false)}>Sin alga</Pill>
+        </Grupo>
+        <Grupo G={G} titulo="Ingredientes extra" hint={`+$${EXTRA_SUSHI} cada uno`}>
+          {SUSHI_EXTRAS.map(e => <Pill key={e} on={extras.includes(e)} onClick={() => alternar(setExtras)(e)}>{e}</Pill>)}
+        </Grupo>
+        <Grupo G={G} titulo="Bomba" hint={`+$${BOMBA_PRICE}`}>
+          <Pill on={bomba} onClick={() => setBomba(b => !b)}>{bomba ? "Bomba activada" : "Convertir en bomba"}</Pill>
+        </Grupo>
+      </>}
+      {item.hasExtras && !item.isSushi && <Grupo G={G} titulo="Proteína extra" hint={`+$${EXTRA_PLAT} cada una`}>
+        {PROTEINS_PLAT.map(p => <Pill key={p} on={platExtras.includes(p)} onClick={() => alternar(setPlatExtras)(p)}>{p}</Pill>)}
+      </Grupo>}
+      <input className="pos-input" value={nota} onChange={e => setNota(e.target.value)}
+        placeholder="Nota para cocina (sin cebolla, etc.)" />
+    </Hoja>
+  );
+}
+
+// ── Paquete ──────────────────────────────────────────────────────────
+function Combo({ pkg, onAdd, onClose, G }) {
+  const [nota, setNota] = useState("");
+  const items = (pkg.items || []).map(i => `${i.cantidad > 1 ? i.cantidad + "× " : ""}${i.nombre}`);
+  return (
+    <Hoja titulo={pkg.nombre} onClose={onClose} G={G} pie={
+      <button style={principal(G)} onClick={() => {
+        onAdd({
+          uid: uid(), productoId: pkg.id, nombre: pkg.nombre, categoria: "Paquetes",
+          precio: Number(pkg.precio) || 0, cantidad: 1, protein: "", salsa: "", preparacion: "",
+          alga: null, bomba: false, extras: [], platExtras: [], nota: nota.trim(),
+          esPaquete: true, itemsPaquete: items,
+        });
+        onClose();
+      }}>Agregar · {MXN(pkg.precio)}</button>}>
+      {items.map((t, i) => <p key={i} style={{ margin: "0 0 5px", color: G.dark }}>{t}</p>)}
+      <input className="pos-input" style={{ marginTop: 10 }} value={nota}
+        onChange={e => setNota(e.target.value)} placeholder="Nota para cocina" />
+    </Hoja>
+  );
+}
+
+// ── Línea del carrito → artículo guardado en el pedido ───────────────
+const aArticulo = (i) => ({
+  nombre: i.nombre, categoria: i.categoria, cantidad: i.cantidad,
+  subtotal: redondear(i.precio * i.cantidad), protein: i.protein, salsa: i.salsa,
+  preparacion: i.preparacion, alga: i.alga, bomba: i.bomba, extras: i.extras,
+  platExtras: i.platExtras, nota: i.nota,
+  esPaquete: !!i.esPaquete, itemsPaquete: i.itemsPaquete || [],
+});
+
+export default function POS({ onPedidoCreado, G }) {
+  const { db, colRef, configDocRef, tenantId, playAddToCart } = useTenant();
+  const isMobile = useIsMobile();
+  const rootRef = useRef(null);
+  const enviando = useRef(false);
+  const [alto, setAlto] = useState(null);
+  const [productos, setProductos] = useState([]);
+  const [paquetes, setPaquetes] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [cat, setCat] = useState("");
+  const [busqueda, setBusqueda] = useState("");
+  const [cart, setCart] = useState([]);
+  const [mesa, setMesa] = useState("");
+  const [pago, setPago] = useState("efectivo");
+  const [recibido, setRecibido] = useState("");
+  const [desc, setDesc] = useState(null); // { tipo: "%"|"$", valor: "" }
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const [ultima, setUltima] = useState(null);
+  const [opciones, setOpciones] = useState(null);
+  const [combo, setCombo] = useState(null);
+  const [editando, setEditando] = useState(null); // { uid, valor }
+  const [verWA, setVerWA] = useState(false);
+  const [verChecador, setVerChecador] = useState(false);
+
+  useEffect(() => {
+    const medir = () => {
+      if (isMobile || !rootRef.current) return setAlto(null);
+      const top = rootRef.current.getBoundingClientRect().top + window.scrollY;
+      setAlto(Math.max(480, window.innerHeight - top));
+    };
+    medir();
+    window.addEventListener("resize", medir);
+    return () => window.removeEventListener("resize", medir);
+  }, [isMobile]);
+
+  useEffect(() => onSnapshot(colRef("productos"), (snap) => {
+    setProductos(snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      .filter(p => p.disponible !== false)
+      .sort((a, b) => (a.orden ?? 999) - (b.orden ?? 999)));
+    setCargando(false);
+  }, () => { setCargando(false); setError("No se pudo cargar el menú."); }),
+  [tenantId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => onSnapshot(colRef("paquetes"), (snap) => {
+    setPaquetes(snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      .filter(p => p.disponible !== false)
+      .sort((a, b) => (a.orden ?? 999) - (b.orden ?? 999)));
+  }, () => {}), [tenantId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const categorias = [...new Set(productos.map(p => p.categoria || "Otros"))];
+  if (paquetes.length) categorias.push(COMBOS);
+  const actual = categorias.includes(cat) ? cat : categorias[0];
+  const q = busqueda.trim().toLowerCase();
+  // Al buscar se revisa todo el menú, no solo la categoría abierta
+  const visibles = productos.filter(p => q
+    ? (p.name || "").toLowerCase().includes(q) : (p.categoria || "Otros") === actual);
+  const combosVisibles = paquetes.filter(p => q
+    ? (p.nombre || "").toLowerCase().includes(q) : actual === COMBOS);
+
+  const subtotal = redondear(cart.reduce((s, i) => s + i.precio * i.cantidad, 0));
+  const valorDesc = Math.max(0, parseFloat(desc?.valor) || 0);
+  const descuento = redondear(Math.min(subtotal,
+    desc?.tipo === "$" ? valorDesc : subtotal * Math.min(valorDesc, 100) / 100));
+  const total = redondear(subtotal - descuento);
+  const piezas = cart.reduce((s, i) => s + i.cantidad, 0);
+  const pagaCon = parseFloat(recibido);
+  const falta = pago === "efectivo" && recibido !== "" && pagaCon < total;
+  const bloqueado = sending || !cart.length || falta;
+
+  const agregar = (linea) => { playAddToCart(); setUltima(null); setCart(p => [...p, linea]); };
+  const tocar = (item) => {
+    if (necesitaOpciones(item)) return setOpciones(item);
+    playAddToCart();
+    setUltima(null);
+    setCart(prev => {
+      const ya = prev.find(c => c.productoId === item.id && c.simple && c.precio === Number(item.price));
+      if (ya) return prev.map(c => c === ya ? { ...c, cantidad: c.cantidad + 1 } : c);
+      return [...prev, {
+        uid: uid(), simple: true, productoId: item.id, nombre: item.name,
+        categoria: item.categoria || "Otros", precio: Number(item.price) || 0, cantidad: 1,
+        protein: "", salsa: "", preparacion: "", alga: null, bomba: false,
+        extras: [], platExtras: [], nota: "",
+      }];
+    });
+  };
+  const cantidad = (id, d) => setCart(prev => prev
+    .map(i => i.uid === id ? { ...i, cantidad: i.cantidad + d } : i).filter(i => i.cantidad > 0));
+  const guardarPrecio = () => {
+    const n = parseFloat(editando.valor);
+    if (n >= 0) setCart(prev => prev.map(i => i.uid === editando.uid ? { ...i, precio: redondear(n) } : i));
+    setEditando(null);
+  };
+
+  const cobrar = async () => {
+    if (enviando.current || bloqueado) return;
+    if (!navigator.onLine) return setError("Sin conexión. El pedido sigue en pantalla.");
+    enviando.current = true;
+    setSending(true);
+    setError("");
+    try {
+      const turno = await nuevoTurno(db, configDocRef);
+      const m = mesa.trim();
+      await addDoc(colRef("pedidos"), {
+        nombre: m ? "Mesa " + m : "Mostrador",
+        telefono: "", entrega: "recoger", direccion: "", mesa: m,
+        pago, costoEnvio: 0,
+        articulos: cart.map(aArticulo),
+        subtotal, descuentoAplicado: descuento, tipoDescuento: desc?.tipo || "%",
+        total, totalFinal: total,
+        estado: "nuevo", origen: "pos", turno,
+        creadoEn: serverTimestamp(), ...camposPeriodo(),
+      });
+      setUltima({ turno, total, mesa: m,
+        cambio: pago === "efectivo" && pagaCon >= total ? redondear(pagaCon - total) : 0 });
+      setCart([]); setMesa(""); setDesc(null); setRecibido(""); setPago("efectivo");
+      onPedidoCreado?.();
+    } catch (e) {
+      console.error(e);
+      setError("No se registró el pedido. Revisa la conexión e intenta de nuevo.");
+    }
+    enviando.current = false;
+    setSending(false);
+  };
+
+  return (
+    <div ref={rootRef} className="pos-root" style={{ height: alto || "auto" }}>
+      <style>{css(G)}</style>
+
+      <div className="pos-menu">
+        <div className="pos-bar">
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <input className="pos-input" style={{ flex: "1 1 180px", width: "auto" }} value={busqueda} onChange={e => setBusqueda(e.target.value)}
+              placeholder="Buscar en todo el menú" />
+            <button id="btn-checador" onClick={() => setVerChecador(true)} className="pos-pill"
+              style={{ background: G.dark, borderColor: G.dark, color: G.goldLight }}>Checador</button>
+            <button id="btn-open-wa-modal" onClick={() => setVerWA(true)} className="pos-pill">Pedido WhatsApp</button>
+          </div>
+          <div className="pos-cats">
+            {categorias.map(c => (
+              <Pill key={c} id={`pos-tab-${c}`} on={!q && actual === c}
+                onClick={() => { setCat(c); setBusqueda(""); }}>{c === COMBOS ? "Combos" : c}</Pill>
+            ))}
+          </div>
+        </div>
+
+        {cargando && <p style={{ textAlign: "center", color: G.textSub, padding: 40 }}>Cargando menú…</p>}
+        {!cargando && !visibles.length && !combosVisibles.length && (
+          <p style={{ textAlign: "center", color: G.textSub, padding: 40 }}>
+            {q ? "Sin resultados." : "Todavía no hay productos en el menú."}</p>
+        )}
+
+        <div className="pos-grid">
+          {visibles.map(p => (
+            <button key={p.id} id={`pos-item-${p.id}`} className="pos-card" onClick={() => tocar(p)}>
+              <div className="pos-card-img"><FoodImg src={p.imagen} alt="" categoria={p.categoria} /></div>
+              <div style={{ padding: "9px 12px 11px", flex: 1, display: "flex", flexDirection: "column" }}>
+                <p className="pos-card-name">{p.name}</p>
+                <div style={{ marginTop: "auto", display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+                  <span style={{ fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 700, color: G.goldBg }}>{MXN(p.price)}</span>
+                  {necesitaOpciones(p) && <span style={{ fontSize: 11, color: G.textSub }}>Con opciones</span>}
+                </div>
+              </div>
+            </button>
+          ))}
+          {combosVisibles.map(p => (
+            <button key={p.id} id={`pos-pkg-${p.id}`} className="pos-card" onClick={() => setCombo(p)}
+              style={{ padding: 14, borderColor: G.gold }}>
+              <p className="pos-card-name">{p.nombre}</p>
+              {(p.items || []).slice(0, 4).map((it, i) => (
+                <span key={i} style={{ fontSize: 12, color: G.textSub }}>
+                  {it.cantidad > 1 ? `${it.cantidad}× ` : ""}{it.nombre}</span>
+              ))}
+              <span style={{ marginTop: "auto", paddingTop: 8, fontFamily: FONT_DISPLAY, fontSize: 22,
+                fontWeight: 700, color: G.goldBg }}>{MXN(p.precio)}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <aside id="pos-cart-panel" className="pos-cart">
+        <div style={{ background: G.dark, borderBottom: `3px solid ${G.gold}`, padding: "12px 16px" }}>
+          <p style={{ margin: "0 0 8px", color: G.goldLight, fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 700 }}>
+            Pedido actual{piezas ? ` (${piezas})` : ""}</p>
+          <input id="pos-mesa" className="pos-input" value={mesa} onChange={e => setMesa(e.target.value)}
+            placeholder="Número de mesa (vacío = mostrador)" />
+        </div>
+
+        <div style={{ flex: 1, overflowY: "auto", minHeight: 90 }}>
+          {ultima && (
+            <div role="status" style={{ margin: 12, background: "#eafaf1", border: "1.5px solid #27ae60",
+              borderRadius: 12, padding: "12px 14px", color: "#1a7a40" }}>
+              <p style={{ margin: "0 0 4px", fontWeight: 700 }}>Enviado a cocina · Turno #{ultima.turno}</p>
+              <p style={{ margin: 0, fontSize: 13 }}>Total {MXN(ultima.total)}{ultima.mesa ? ` · Mesa ${ultima.mesa}` : ""}</p>
+              {ultima.cambio > 0 && <p style={{ margin: "6px 0 0", fontSize: 20, fontWeight: 700 }}>Cambio {MXN(ultima.cambio)}</p>}
+            </div>
+          )}
+          {!cart.length && !ultima && (
+            <p style={{ textAlign: "center", color: G.textSub, fontSize: 13, padding: "30px 16px" }}>
+              Toca un platillo para agregarlo.</p>
+          )}
+          {cart.map(i => (
+            <div key={i.uid} style={{ display: "flex", gap: 10, padding: "10px 14px", borderBottom: `1px solid ${G.divider}` }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <p style={{ margin: 0, fontWeight: 700, fontSize: 14, color: G.dark }}>{i.nombre}</p>
+                <p style={{ margin: "2px 0 0", fontSize: 12, color: G.textSub }}>
+                  {[i.preparacion, i.protein, i.salsa, i.alga === false && "Sin alga", i.bomba && "Bomba",
+                    ...i.extras, ...i.platExtras.map(p => `+ ${p}`), ...(i.itemsPaquete || [])].filter(Boolean).join(", ")}
+                </p>
+                {i.nota && <p style={{ margin: "2px 0 0", fontSize: 12, color: "#a8620a", fontStyle: "italic" }}>{i.nota}</p>}
+                {editando?.uid === i.uid ? (
+                  <input className="pos-input" type="number" min="0" autoFocus value={editando.valor}
+                    style={{ width: 100, marginTop: 4, padding: "4px 8px" }}
+                    onChange={e => setEditando({ uid: i.uid, valor: e.target.value })}
+                    onBlur={guardarPrecio}
+                    onKeyDown={e => { if (e.key === "Enter") guardarPrecio(); if (e.key === "Escape") setEditando(null); }} />
+                ) : (
+                  <button onClick={() => setEditando({ uid: i.uid, valor: String(i.precio) })} style={{ background: "none",
+                    border: "none", padding: 0, marginTop: 3, fontSize: 11, color: G.goldBg, textDecoration: "underline", cursor: "pointer" }}>
+                    {MXN(i.precio)} c/u · editar precio</button>
+                )}
+              </div>
+              <div style={{ textAlign: "right" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <button className="pos-qty" onClick={() => cantidad(i.uid, -1)} aria-label="Menos">−</button>
+                  <strong style={{ minWidth: 18, textAlign: "center" }}>{i.cantidad}</strong>
+                  <button className="pos-qty" onClick={() => cantidad(i.uid, 1)} aria-label="Más">+</button>
+                </div>
+                <p style={{ margin: "4px 0 0", fontWeight: 700, color: G.dark }}>{MXN(i.precio * i.cantidad)}</p>
+                <button onClick={() => setCart(p => p.filter(x => x.uid !== i.uid))} style={{ background: "none",
+                  border: "none", padding: 0, fontSize: 12, color: "#c0392b", cursor: "pointer" }}>Quitar</button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div style={{ padding: 14, borderTop: `1px solid ${G.divider}`, background: G.offWhite }}>
+          {cart.length > 0 && (desc ? (
+            <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+              {["%","$"].map(t => <Pill key={t} on={desc.tipo === t} onClick={() => setDesc({ ...desc, tipo: t })}>{t}</Pill>)}
+              <input id="discount-value" className="pos-input" type="number" min="0" autoFocus value={desc.valor}
+                onChange={e => setDesc({ ...desc, valor: e.target.value })} placeholder="Descuento" />
+              <Pill onClick={() => setDesc(null)}>Quitar</Pill>
+            </div>
+          ) : (
+            <button id="discount-toggle-open" onClick={() => setDesc({ tipo: "%", valor: "" })} style={{ background: "none",
+              border: "none", padding: 0, marginBottom: 10, fontSize: 12, color: G.goldBg, textDecoration: "underline", cursor: "pointer" }}>
+              Aplicar descuento</button>
+          ))}
+
+          <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+            {PAGOS.map(([v, l]) => (
+              <Pill key={v} id={`pos-payment-${v}`} on={pago === v} onClick={() => setPago(v)}
+                style={{ flex: 1, padding: "9px 4px", fontSize: 12 }}>{l}</Pill>
+            ))}
+          </div>
+          {pago === "efectivo" && cart.length > 0 && (
+            <div style={{ marginBottom: 10 }}>
+              <input id="pos-efectivo-recibido" className="pos-input" type="number" min="0" value={recibido}
+                onChange={e => setRecibido(e.target.value)} placeholder="Paga con (vacío = exacto)" />
+              {recibido !== "" && (
+                <p style={{ margin: "6px 0 0", fontWeight: 700, color: falta ? "#c0392b" : "#1a7a40" }}>
+                  {falta ? `Faltan ${MXN(total - (pagaCon || 0))}` : `Cambio ${MXN(pagaCon - total)}`}</p>
+              )}
+            </div>
+          )}
+
+          {descuento > 0 && <p style={{ margin: "0 0 4px", fontSize: 13, color: "#c0392b", textAlign: "right" }}>
+            Subtotal {MXN(subtotal)} · Descuento −{MXN(descuento)}</p>}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 10 }}>
+            <span style={{ fontWeight: 700, color: G.textSub }}>Total</span>
+            <span style={{ fontFamily: FONT_DISPLAY, fontSize: 32, fontWeight: 700, color: G.dark }}>{MXN(total)}</span>
+          </div>
+          {error && <p role="alert" style={{ color: "#c0392b", fontWeight: 700, fontSize: 13, margin: "0 0 8px" }}>{error}</p>}
+          <button id="btn-cobrar" onClick={cobrar} disabled={bloqueado} style={principal(G, bloqueado)}>
+            {sending ? "Registrando…" : "Cobrar y enviar a cocina"}</button>
+        </div>
+      </aside>
+
+      {isMobile && cart.length > 0 && (
+        <button id="pos-mobile-bar" style={{ ...principal(G), position: "sticky", bottom: 10, zIndex: 90 }}
+          onClick={() => document.getElementById("pos-cart-panel")?.scrollIntoView({ behavior: "smooth" })}>
+          Ver pedido ({piezas}) · {MXN(total)}</button>
+      )}
+
+      {opciones && <Opciones item={opciones} onAdd={agregar} onClose={() => setOpciones(null)} G={G} />}
+      {combo && <Combo pkg={combo} onAdd={agregar} onClose={() => setCombo(null)} G={G} />}
+      {verWA && <PedidoWhatsApp G={G} productos={productos} onClose={() => setVerWA(false)} />}
+      {verChecador && <Checador G={G} onClose={() => setVerChecador(false)} />}
+    </div>
+  );
+}
+
+// ── Captura manual de pedidos que llegan por WhatsApp ────────────────
+function PedidoWhatsApp({ G, productos, onClose }) {
+  const { db, colRef, configDocRef } = useTenant();
+  const vacia = () => ({ uid: uid(), desc: "", cantidad: 1, precio: "" });
+  const [f, setF] = useState({ nombre: "", telefono: "", entrega: "recoger", direccion: "", pago: "efectivo", nota: "" });
+  const [lineas, setLineas] = useState([vacia()]);
+  const [envio, setEnvio] = useState(30);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const [turnoListo, setTurnoListo] = useState(null);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target ? e.target.value : e });
+
+  useEffect(() => {
+    getDoc(configDocRef("general")).then(d => {
+      if (d.data()?.deliveryCost != null) setEnvio(Number(d.data().deliveryCost));
+    }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Si el texto coincide con un producto, se llena su precio
+  const editar = (id, k, v) => setLineas(ls => ls.map(l => {
+    if (l.uid !== id) return l;
+    const prod = k === "desc" && productos.find(p => p.name?.toLowerCase() === v.trim().toLowerCase());
+    return { ...l, [k]: v, ...(prod ? { precio: String(prod.price) } : {}) };
+  }));
+
+  const usadas = lineas.filter(l => l.desc.trim());
+  const subtotal = redondear(usadas.reduce((s, l) => s + (parseFloat(l.precio) || 0) * l.cantidad, 0));
+  const costoEnvio = f.entrega === "domicilio" ? envio : 0;
+  const total = redondear(subtotal + costoEnvio);
+
+  const registrar = async () => {
+    if (sending) return;
+    if (!f.nombre.trim()) return setError("Escribe el nombre del cliente.");
+    if (!usadas.length) return setError("Agrega al menos un artículo.");
+    if (usadas.some(l => !(parseFloat(l.precio) > 0))) return setError("Todos los artículos necesitan precio.");
+    if (lineas.some(l => !l.desc.trim() && l.precio)) return setError("Hay un precio sin descripción.");
+    if (f.entrega === "domicilio" && !f.direccion.trim()) return setError("Falta la dirección.");
+    if (!navigator.onLine) return setError("Sin conexión.");
+    setSending(true);
+    setError("");
+    try {
+      const turno = await nuevoTurno(db, configDocRef);
+      await addDoc(colRef("pedidos"), {
+        nombre: f.nombre.trim(), telefono: f.telefono.trim(), entrega: f.entrega,
+        direccion: f.entrega === "domicilio" ? f.direccion.trim() : "",
+        pago: f.pago, mesa: "", costoEnvio,
+        articulos: usadas.map((l, i) => {
+          const nombre = sinEmoji(l.desc);
+          const prod = productos.find(p => p.name?.toLowerCase() === nombre.toLowerCase());
+          return {
+            nombre, categoria: prod?.categoria || "Otros", cantidad: l.cantidad,
+            subtotal: redondear(parseFloat(l.precio) * l.cantidad),
+            protein: "", salsa: "", bomba: false, extras: [], platExtras: [], alga: null,
+            preparacion: "", nota: i === 0 ? f.nota.trim() : "",
+          };
+        }),
+        subtotal, descuentoAplicado: 0, tipoDescuento: "%", total, totalFinal: total,
+        estado: "nuevo", origen: "whatsapp", turno,
+        creadoEn: serverTimestamp(), ...camposPeriodo(),
+      });
+      setTurnoListo(turno);
+    } catch (e) {
+      console.error(e);
+      setError("No se pudo registrar. Revisa la conexión.");
+    }
+    setSending(false);
+  };
+
+  if (turnoListo) return (
+    <Hoja titulo="Pedido registrado" onClose={onClose} G={G}
+      pie={<button style={principal(G)} onClick={onClose}>Listo</button>}>
+      <p style={{ textAlign: "center", fontFamily: FONT_DISPLAY, fontSize: 40, fontWeight: 700 }}>#{turnoListo}</p>
+    </Hoja>
+  );
+
+  return (
+    <Hoja titulo="Pedido de WhatsApp" onClose={onClose} G={G} pie={<>
+      {error && <p role="alert" style={{ color: "#c0392b", fontWeight: 700, fontSize: 13, margin: "0 0 8px" }}>{error}</p>}
+      <button id="btn-registrar-wa" style={principal(G, sending)} disabled={sending} onClick={registrar}>
+        {sending ? "Registrando…" : `Registrar y enviar a cocina · ${MXN(total)}`}</button>
+    </>}>
+      <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+        <input id="wa-nombre" className="pos-input" placeholder="Nombre" value={f.nombre} onChange={set("nombre")} />
+        <input id="wa-telefono" className="pos-input" type="tel" placeholder="Teléfono" value={f.telefono} onChange={set("telefono")} />
+      </div>
+      <Grupo G={G} titulo="Entrega">
+        <Pill on={f.entrega === "recoger"} onClick={() => set("entrega")("recoger")}>Recoger</Pill>
+        <Pill on={f.entrega === "domicilio"} onClick={() => set("entrega")("domicilio")}>Domicilio (+{MXN(envio)})</Pill>
+      </Grupo>
+      {f.entrega === "domicilio" && <input className="pos-input" style={{ marginBottom: 14 }}
+        placeholder="Dirección" value={f.direccion} onChange={set("direccion")} />}
+      <Grupo G={G} titulo="Pago validado">
+        {PAGOS.map(([v, l]) => <Pill key={v} on={f.pago === v} onClick={() => set("pago")(v)}>{l}</Pill>)}
+      </Grupo>
+      <p style={{ margin: "0 0 8px", fontWeight: 700, fontSize: 14 }}>Artículos</p>
+      <datalist id="wa-productos">{productos.map(p => <option key={p.id} value={p.name} />)}</datalist>
+      {lineas.map(l => (
+        <div key={l.uid} style={{ display: "flex", gap: 6, marginBottom: 6 }}>
+          <input className="pos-input" type="number" min="1" aria-label="Cantidad" style={{ width: 60 }} value={l.cantidad}
+            onChange={e => editar(l.uid, "cantidad", Math.max(1, parseInt(e.target.value) || 1))} />
+          <input className="pos-input" list="wa-productos" placeholder="Platillo" value={l.desc}
+            onChange={e => editar(l.uid, "desc", e.target.value)} />
+          <input className="pos-input" type="number" min="0" placeholder="Precio c/u" style={{ width: 110 }} value={l.precio}
+            onChange={e => editar(l.uid, "precio", e.target.value)} />
+          {lineas.length > 1 && <button className="pos-qty" aria-label="Quitar"
+            onClick={() => setLineas(ls => ls.filter(x => x.uid !== l.uid))}>✕</button>}
+        </div>
+      ))}
+      <Pill onClick={() => setLineas(ls => [...ls, vacia()])}>+ Agregar artículo</Pill>
+      <textarea className="pos-input" rows={2} style={{ marginTop: 12, resize: "none" }}
+        placeholder="Nota para cocina" value={f.nota} onChange={set("nota")} />
+    </Hoja>
+  );
+}

@@ -2,6 +2,10 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { getDoc, onSnapshot, doc } from "firebase/firestore";
 import { useTenant, useTenantConfig, useIsClosedHours, TenantProvider } from "./TenantContext";
 import { genericDescFor } from "./GestorMenu";
+import {
+  PROTEINS_SUSHI, PROTEINS_BURGER, PROTEINS_PLAT, SAUCES_BONELESS, SAUCES_ROLL, SUSHI_EXTRAS,
+  BOMBA_PRICE, EXTRA_SUSHI, EXTRA_PLAT, referenciaWeb,
+} from "./pedidos";
 import Landing, { FONT_DISPLAY, FONT_BODY, FoodImg, useLogo } from "./Landing";
 
 
@@ -25,39 +29,12 @@ const G = {
   cardBg:    "#FFFFFF", green: "#25D366",
 };
 
-const PROTEINS_SUSHI  = ["Camarón","Res","Pollo","Tocino","Surimi","Tampico"];
-const PROTEINS_BURGER = ["Res","Pollo","Camarón"];
-const PROTEINS_PLAT   = ["Res","Pollo","Camarón"];
-const SAUCES_BONELESS = ["BBQ", "Mitad y Mitad", "Búfalo", "Mixto"];
-const SAUCES_ROLL     = ["BBQ", "Búfalo", "Mixto"];
-const BOMBA_PRICE     = 165;
-const EXTRA_SUSHI     = 20;
-const EXTRA_PLAT      = 30;
-const SUSHI_EXTRAS    = ["Philadelphia","Gratinado"];
 // Opciones de preparación del rollo (editar aquí si cambian)
 const PREPARACIONES   = ["Natural","Empanizado"];
 
 
 const ALL_TAGS = ["Picante","Popular","Individual"];
 
-const CAT_ICONS = {
-  Botanas:"🍟", Sushi:"🍣", Platillos:"🍱", Entradas:"🥗",
-  Hamburguesas:"🍔", Paquetes:"📦", Bebidas:"🧋"
-};
-
-//  Generador de turno
-function generateTurno() {
-  const now = new Date();
-  const mm = String(now.getMonth()+1).padStart(2,"0");
-  const dd = String(now.getDate()).padStart(2,"0");
-  const dateKey = `${mm}${dd}`;
-  const storageKey = `turno_${dateKey}`;
-  const current = parseInt(localStorage.getItem(storageKey) || "0", 10) + 1;
-  localStorage.setItem(storageKey, String(current));
-  return `${dateKey}-${String(current).padStart(3,"0")}`;
-}
-
-// 
 const Chip = ({ label, active, onClick, danger, small }) => (
   <button id={`chip-${label}`} onClick={onClick} style={{
     padding: small ? "3px 10px" : "5px 13px", borderRadius:20, cursor:"pointer",
@@ -92,7 +69,6 @@ function BannerCierre({ pausado }) {
       animation:"slideDown .35s ease"
     }}>
       <style>{`@keyframes slideDown{from{transform:translateY(-100%)}to{transform:translateY(0)}}`}</style>
-      <span style={{fontSize:20}}>{pausado ? "🚨" : "🕐"}</span>
       <div style={{flex:1}}>
         <p style={{color:"#fff",fontWeight:900,fontSize:13,margin:0}}>
           {pausado ? "Cocina en pausa — No se aceptan pedidos en este momento" : "Establecimiento cerrado"}
@@ -114,10 +90,6 @@ function SearchBar({ value, onChange }) {
   return (
     <div style={{padding:"0 0 8px"}}>
       <div style={{position:"relative"}}>
-        <span style={{
-          position:"absolute", left:12, top:"50%", transform:"translateY(-50%)",
-          fontSize:14, color:G.textSub, pointerEvents:"none"
-        }}>🔍</span>
         <input
           id="search-menu"
           type="text"
@@ -126,7 +98,7 @@ function SearchBar({ value, onChange }) {
           placeholder="Buscar platillo..."
           style={{
             width:"100%", boxSizing:"border-box",
-            padding:"9px 12px 9px 36px",
+            padding:"9px 36px 9px 12px",
             border:`1.5px solid ${G.divider}`, borderRadius:10,
             fontSize:13, fontFamily:"inherit",
             background:"#fff", color:G.textMain, outline:"none",
@@ -155,7 +127,6 @@ function TagPills({ active, onChange }) {
       overflowX:"auto", scrollbarWidth:"none"
     }}>
       {ALL_TAGS.map(tag => {
-        const icons = { Picante:"🌶", Popular:"⭐", Individual:"👤" };
         const isActive = active.includes(tag);
         return (
           <button
@@ -171,7 +142,7 @@ function TagPills({ active, onChange }) {
               transition:"all .15s"
             }}
           >
-            {icons[tag]} {tag}
+            {tag}
           </button>
         );
       })}
@@ -206,8 +177,6 @@ const SHK_CSS = `
   .shk-card:hover::after { transform:scaleX(1); }
   .shk-card:hover .shk-card-name { color:${G.goldBg}; }
   .shk-card:hover .shk-pedir { transform:translateY(-2px) scale(1.08); box-shadow:0 6px 16px ${G.gold}66; }
-  .shk-card-img span { transition:transform .45s cubic-bezier(.3,1.6,.5,1); }
-  .shk-card:hover .shk-card-img span { transform:scale(1.25) rotate(-8deg); }
   .shk-pedir { transition:transform .25s, box-shadow .25s; }
   .shk-back { background:none; border:1.5px solid ${G.goldLight}88; color:${G.goldLight}; border-radius:999px;
     padding:7px 14px; font-size:13px; font-weight:600; cursor:pointer; transition:background .2s, color .2s; }
@@ -243,7 +212,6 @@ const SHK_CSS = `
 `;
 
 const TAG_COLORS = { Picante:"#e74c3c", Popular:"#C28E43", Individual:"#2980b9" };
-const TAG_ICONS  = { Picante:"🌶", Popular:"⭐", Individual:"👤" };
 
 // Resumen corto de las opciones elegidas en un artículo del carrito
 const itemDetail = (i) => [
@@ -270,8 +238,8 @@ const OptTitle = ({ children, required, hint }) => (
 // ── Selector de entrega (domicilio / recoger) ────────────────────────
 function DeliveryPicker({ value, onChange }) {
   const opts = [
-    { val:"domicilio", icon:"🛵", label:"A domicilio", sub:"Te lo llevamos" },
-    { val:"recoger",   icon:"🏪", label:"Recoger",     sub:"Listo en el restaurante" },
+    { val:"domicilio", label:"A domicilio", sub:"Te lo llevamos" },
+    { val:"recoger",   label:"Recoger",     sub:"Listo en el restaurante" },
   ];
   return (
     <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",padding:"14px 0 2px"}}>
@@ -285,7 +253,6 @@ function DeliveryPicker({ value, onChange }) {
               border:`1.5px solid ${on?G.gold:G.divider}`,
               background:on?`${G.gold}1f`:G.cardBg, textAlign:"left", transition:"all .15s"
             }}>
-              <span style={{fontSize:18}}>{o.icon}</span>
               <span>
                 <span style={{display:"block",color:on?G.goldBg:G.dark,fontWeight:800,fontSize:13}}>{o.label}</span>
                 <span style={{display:"block",color:G.textSub,fontSize:11}}>{o.sub}</span>
@@ -310,7 +277,7 @@ function ProductCard({ item, onOpen, disabled, index = 0 }) {
           <div style={{position:"absolute",top:8,left:8,display:"flex",gap:4,flexWrap:"wrap"}}>
             {item.tags.map(t => (
               <span key={t} style={{background:"rgba(10,10,10,.82)",color:"#fff",borderRadius:10,
-                padding:"2px 8px",fontSize:10,fontWeight:700}}>{TAG_ICONS[t]} {t}</span>
+                padding:"2px 8px",fontSize:10,fontWeight:700}}>{t}</span>
             ))}
           </div>
         )}
@@ -452,7 +419,7 @@ function ProductSheet({ item, onAdd, onClose, disabled }) {
                 </div>
               </div>
               <div style={{marginTop:18}}>
-                <Chip label={`💣 Convertir en Bomba +$${BOMBA_PRICE}`} active={bomba} onClick={()=>setBomba(!bomba)} danger />
+                <Chip label={`Convertir en Bomba +$${BOMBA_PRICE}`} active={bomba} onClick={()=>setBomba(!bomba)} danger />
                 {bomba && <p style={{color:G.textSub,fontSize:12,margin:"6px 0 0"}}>
                   Va con Philadelphia, aguacate y pepino por fuera.</p>}
               </div>
@@ -624,6 +591,12 @@ function OrderTracker({ orderId, onClose }) {
           <p style={{color:G.textSub,fontSize:13,margin:0}}>
             Esto puede tardar unos segundos. Esta página se actualiza sola en cuanto el banco confirme.
           </p>
+          {onClose && (
+            <button onClick={()=>onClose("pendiente_pago")} style={{marginTop:18,padding:"10px 20px",borderRadius:10,
+              border:`1.5px solid ${G.divider}`,background:"transparent",color:G.textSub,fontWeight:700,cursor:"pointer"}}>
+              No terminé de pagar, volver al menú
+            </button>
+          )}
         </div>
       </div>
     );
@@ -638,7 +611,7 @@ function OrderTracker({ orderId, onClose }) {
             No te preocupes, no se hizo ningún cargo. Puedes volver al menú e intentar de nuevo.
           </p>
           {onClose && (
-            <button onClick={onClose} style={{padding:"12px 24px",borderRadius:12,border:"none",
+            <button onClick={()=>onClose("pago_rechazado")} style={{padding:"12px 24px",borderRadius:12,border:"none",
               background:G.gold,color:G.dark,fontWeight:900,fontSize:15,cursor:"pointer"}}>
               Volver al menú
             </button>
@@ -650,10 +623,10 @@ function OrderTracker({ orderId, onClose }) {
 
   const est = pedido.estado;
   const stages = [
-    {key:"nuevo", label:"Recibido", icon:"📥"},
-    {key:"en_proceso", label:"Preparando", icon:"🍳"},
-    {key:"listo", label:pedido.entrega==="domicilio"?"En Camino":"Listo para recoger", icon:pedido.entrega==="domicilio"?"🛵":"🏪"},
-    {key:"entregado", label:"Entregado", icon:"✅"}
+    {key:"nuevo", label:"Recibido"},
+    {key:"en_proceso", label:"Preparando"},
+    {key:"listo", label:pedido.entrega==="domicilio"?"En Camino":"Listo para recoger"},
+    {key:"entregado", label:"Entregado"}
   ];
 
   const currentIdx = stages.findIndex(s=>s.key===est);
@@ -675,7 +648,7 @@ function OrderTracker({ orderId, onClose }) {
             <div key={stage.key} style={{display:"flex",gap:16,marginBottom:i===stages.length-1?0:24,opacity:isPast?1:0.4}}>
               <div style={{position:"relative",display:"flex",flexDirection:"column",alignItems:"center"}}>
                 <div style={{width:36,height:36,borderRadius:"50%",background:isCurrent?G.gold:isPast?G.dark:G.divider,color:isCurrent?G.dark:"#fff",display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,zIndex:2}}>
-                  {stage.icon}
+                  {i+1}
                 </div>
                 {i < stages.length-1 && <div style={{position:"absolute",top:36,bottom:-24,width:2,background:isPast?G.dark:G.divider,zIndex:1}} />}
               </div>
@@ -688,8 +661,8 @@ function OrderTracker({ orderId, onClose }) {
       </div>
 
       {onClose && (
-        <button onClick={onClose} style={{width:"100%",padding:14,borderRadius:12,border:"none",background:G.gold,color:G.dark,fontWeight:900,fontSize:15,marginTop:24,cursor:"pointer"}}>
-          {isDone ? "✓ Hacer un nuevo pedido" : "Ver Menú (tu pedido sigue en curso)"}
+        <button onClick={()=>onClose(est)} style={{width:"100%",padding:14,borderRadius:12,border:"none",background:G.gold,color:G.dark,fontWeight:900,fontSize:15,marginTop:24,cursor:"pointer"}}>
+          {isDone ? "Hacer un nuevo pedido" : "Ver Menú (tu pedido sigue en curso)"}
         </button>
       )}
     </div>
@@ -742,7 +715,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
 
   const subtotal = items.reduce((s,i)=>s+i.totalPrice,0);
   const total    = subtotal + (delivery==="domicilio" ? deliveryCost : 0);
-  const canNext2 = name.trim() && phone.trim() && delivery &&
+  const canNext2 = items.length > 0 && name.trim() && phone.replace(/\D/g,"").length >= 10 && delivery &&
                    (delivery==="recoger" || address.trim()) && payment;
   const STEPS    = ["Pedido","Datos","Confirmar"];
 
@@ -764,14 +737,13 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
           animation:"popIn .4s cubic-bezier(.175,.885,.32,1.275)"
         }}>
           <style>{`@keyframes popIn{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:scale(1)}}`}</style>
-          <p style={{fontSize:48,margin:"0 0 8px"}}>{isPagoTarjeta ? "✅" : "💬"}</p>
           <p style={{color: isPagoTarjeta ? "#27ae60" : G.gold, fontFamily:FONT_DISPLAY,fontSize:22,fontWeight:900,margin:"0 0 4px"}}>
             {isPagoTarjeta ? "¡Pedido confirmado!" : "¡Pedido enviado!"}
           </p>
           <p style={{color:G.textSub,fontSize:13,margin:"0 0 20px"}}>
             {isPagoTarjeta
               ? "Tu pago fue procesado. Tu pedido ya está en cocina."
-              : "El cajero lo registrará al validar tu pago. Tu turno es:"}
+              : "Manda el mensaje en WhatsApp. El cajero registra tu pedido al validar el pago."}
           </p>
           {isPagoTarjeta && (
             <div style={{background:G.dark,borderRadius:12,padding:"16px 24px",
@@ -788,7 +760,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
               border:`1px solid ${G.gold}`, marginBottom:20,
               display:"flex",flexDirection:"column",gap:4}}>
               <p style={{color:G.textSub,fontSize:12,margin:0}}>
-                📋 Guarda tu número de referencia:
+                Guarda tu número de referencia:
               </p>
               <p style={{color:G.gold,fontFamily:FONT_DISPLAY,
                 fontSize:22,fontWeight:900,margin:0,letterSpacing:2}}>
@@ -826,7 +798,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
                 <div style={{width:22,height:22,borderRadius:"50%",fontSize:11,fontWeight:800,
                   display:"flex",alignItems:"center",justifyContent:"center",
                   background:step===i+1?G.gold:step>i+1?G.goldBg:G.divider,
-                  color:step>i?"#fff":G.textSub}}>{step>i+1?"✓":i+1}</div>
+                  color:step>i?"#fff":G.textSub}}>{i+1}</div>
                 <span style={{fontSize:10,color:step===i+1?G.gold:G.textSub,fontWeight:700}}>{s}</span>
                 {i<2&&<span style={{color:G.divider,fontSize:11}}>›</span>}
               </div>
@@ -849,7 +821,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
                       fontFamily:FONT_DISPLAY,flex:1}}>
                       {item.qty>1&&<span style={{color:G.goldBg}}>{item.qty}× </span>}
                       {item.name}
-                      {item.bomba&&<span style={{color:"#c0392b",fontSize:10,marginLeft:4}}>💣BOMBA</span>}
+                      {item.bomba&&<span style={{color:"#c0392b",fontSize:10,marginLeft:4}}>BOMBA</span>}
                     </p>
                     <div style={{display:"flex",alignItems:"center",gap:8}}>
                       <p style={{color:G.dark,fontWeight:900,margin:0,fontFamily:FONT_DISPLAY}}>${item.totalPrice}</p>
@@ -866,9 +838,9 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
                   {item.platExtras?.length>0&&<p style={{color:G.textSub,fontSize:12,margin:"2px 0 0"}}>Proteína extra: {item.platExtras.join(", ")}</p>}
                   {item.alga !== null && item.alga !== undefined &&
                    <p style={{color:G.textSub,fontSize:12,margin:"2px 0 0"}}>
-                    Alga: {item.alga ? "Con alga 🌿" : "Sin alga"}
+                    Alga: {item.alga ? "Con alga" : "Sin alga"}
                    </p>}
-                  {item.note&&<p style={{color:G.textSub,fontSize:12,margin:"2px 0 0",fontStyle:"italic"}}>📝 {item.note}</p>}
+                  {item.note&&<p style={{color:G.textSub,fontSize:12,margin:"2px 0 0",fontStyle:"italic"}}>Nota: {item.note}</p>}
                 </div>
               ))}
               <div style={{display:"flex",justifyContent:"space-between",
@@ -897,7 +869,8 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
                   </div>
                 </div>
               )}
-              <button id="btn-continuar-datos" onClick={()=>setStep(2)} style={nextBtn(G)}>Continuar →</button>
+              <button id="btn-continuar-datos" onClick={()=>setStep(2)} disabled={!items.length}
+                style={{...nextBtn(G),opacity:items.length?1:.5}}>Continuar →</button>
             </>
           )}
 
@@ -910,15 +883,14 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
               <Label>¿Cómo quieres recibir tu pedido?</Label>
               <div style={{display:"flex",gap:8,marginBottom:12}}>
                 {[
-                  {val:"recoger",icon:"🏪",label:"Recoger en restaurante"},
-                  {val:"domicilio",icon:"🛵",label:"Entrega a domicilio"},
+                  {val:"recoger",label:"Recoger en restaurante"},
+                  {val:"domicilio",label:"Entrega a domicilio"},
                 ].map(o=>(
                   <button key={o.val} id={`delivery-${o.val}`} onClick={()=>setDelivery(o.val)} style={{
                     flex:1,padding:"12px 8px",borderRadius:10,cursor:"pointer",
                     border:`2px solid ${delivery===o.val?G.gold:G.divider}`,
                     background:delivery===o.val?`${G.gold}18`:G.cardBg,
                     textAlign:"center",transition:"all .15s"}}>
-                    <p style={{fontSize:22,margin:"0 0 4px"}}>{o.icon}</p>
                     <p style={{color:delivery===o.val?G.gold:G.textSub,
                       fontWeight:700,fontSize:12,margin:0,lineHeight:1.3}}>{o.label}</p>
                     {o.val==="domicilio"&&<p style={{color:"#e67e22",fontSize:11,margin:"4px 0 0",fontWeight:700}}>
@@ -934,10 +906,10 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
               <Label>Método de pago</Label>
               <div style={{display:"flex",flexDirection:"column",gap:7}}>
                 {[
-                  {val:"tarjeta",     icon:"🔒",label:"Pago online con tarjeta",   sub:"Tu pedido entra directo a cocina al pagar. Seguro y rápido."},
-                  {val:"efectivo",    icon:"💵",label:"Efectivo",                  sub:"Paga al recoger / recibir. El cajero lo registra en el sistema."},
-                  {val:"transferencia",icon:"📲",label:"Transferencia",            sub:"Te enviamos datos por WhatsApp. El cajero valida y registra."},
-                  {val:"terminal",    icon:"💳",label:"Terminal bancaria",          sub:"Débito o crédito al recoger / en puerta. El cajero lo registra."},
+                  {val:"tarjeta",     label:"Pago online con tarjeta",   sub:"Tu pedido entra directo a cocina al pagar. Seguro y rápido."},
+                  {val:"efectivo",    label:"Efectivo",                  sub:"Paga al recoger / recibir. El cajero lo registra en el sistema."},
+                  {val:"transferencia",label:"Transferencia",            sub:"Te enviamos datos por WhatsApp. El cajero valida y registra."},
+                  {val:"terminal",    label:"Terminal bancaria",          sub:"Débito o crédito al recoger / en puerta. El cajero lo registra."},
                 ].map(o=>(
                   <button key={o.val} id={`payment-${o.val}`} onClick={()=>setPayment(o.val)} style={{
                     display:"flex",alignItems:"center",gap:12,
@@ -945,7 +917,6 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
                     border:`2px solid ${payment===o.val?G.gold:G.divider}`,
                     background:payment===o.val?`${G.gold}15`:G.cardBg,
                     textAlign:"left",transition:"all .15s"}}>
-                    <span style={{fontSize:22}}>{o.icon}</span>
                     <div>
                       <p style={{color:payment===o.val?G.gold:G.dark,fontWeight:800,fontSize:13,margin:0}}>{o.label}</p>
                       <p style={{color:G.textSub,fontSize:11,margin:"2px 0 0"}}>{o.sub}</p>
@@ -954,13 +925,13 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
                       border:`2px solid ${payment===o.val?G.gold:G.divider}`,
                       background:payment===o.val?G.gold:"transparent",
                       display:"flex",alignItems:"center",justifyContent:"center"}}>
-                      {payment===o.val&&<span style={{color:G.dark,fontSize:9}}>✓</span>}
+                      
                     </div>
                   </button>
                 ))}
               </div>
               <button id="btn-revisar-pedido"
-                onClick={()=>{if(canNext2)setStep(3);else alert("Completa todos los campos.");}}
+                onClick={()=>{if(canNext2)setStep(3);else alert(items.length ? "Completa todos los campos (teléfono de 10 dígitos)." : "Tu pedido está vacío.");}}
                 style={{...nextBtn(G),marginTop:20,opacity:canNext2?1:.5}}>
                 Revisar pedido →
               </button>
@@ -1024,8 +995,8 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
                       opacity:(sending||disabled)?.7:1,
                     }}>
                     {sending
-                      ? <><span style={{fontSize:16}}>⏳</span> Procesando pago…</>
-                      : <><span style={{fontSize:16}}>🔒</span> Pagar ${total} con tarjeta</>}
+                      ? "Procesando pago…"
+                      : `Pagar $${total} con tarjeta`}
                   </button>
                 </div>
               ) : (
@@ -1054,10 +1025,10 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
                     }}>
                     {sending
                       ? "Abriendo WhatsApp…"
-                      : <><span style={{fontSize:18}}>💬</span> Enviar pedido por WhatsApp</>}
+                      : "Enviar pedido por WhatsApp"}
                   </button>
                   <p style={{color:G.textSub,fontSize:10,textAlign:"center",margin:"8px 0 0"}}>
-                    ⚠ Tu pedido NO entra a cocina hasta que el cajero lo confirme.
+                    Tu pedido NO entra a cocina hasta que el cajero lo confirme.
                   </p>
                 </div>
               )}
@@ -1085,6 +1056,9 @@ function App() {
   const { tenantId, colRef, pausado, horario, unlockAudio, playAddToCart, playOrderConfirmed } = useTenant();
   const { loading: configLoading, isSuspended: tenantSuspended, brand } = useTenantConfig();
   const logo = useLogo();
+  // Número del tenant; si sigue el de ejemplo, se usa el del negocio
+  const numeroWA = (brand?.whatsapp && brand.whatsapp !== "526441234567"
+    ? brand.whatsapp : WHATSAPP_NUMBER).replace(/\D/g, "");
   const isClosed = useIsClosedHours(horario);
   const isDisabled = isClosed || pausado;
   const [trackingOrderId, setTrackingOrderId] = useState(() => {
@@ -1218,10 +1192,10 @@ function App() {
     alga:null, preparacion:null, note:"", qty:1, totalPrice:i.price,
   });
 
-  const buildMsg = ({ name, phone, delivery, address, payment, deliveryCost, total, turno, orderId }) => {
+  const buildMsg = ({ name, phone, delivery, address, payment, deliveryCost, total, turno }) => {
     const nombreNegocio = (brand?.nombre || "PEDIDO").toUpperCase();
     let msg = `*NUEVO PEDIDO — ${nombreNegocio}*\n`;
-    msg += `Turno: #${turno}\n`;
+    msg += `Referencia: ${turno}\n`;
     msg += `Cliente: ${name}\n`;
     msg += `Teléfono: ${phone}\n`;
     msg += delivery==="recoger"?`Entrega: Pasa a recoger\n`:`Entrega: Domicilio — ${address}\n`;
@@ -1242,7 +1216,7 @@ function App() {
       if(item.note) msg+=`   • Nota: ${item.note}\n`;
     });
     if(delivery==="domicilio") msg+=`\nEnvío: $${deliveryCost}\n`;
-    msg += `\n━━━━━━━━━━━━━━━━━━━━\n*TOTAL: ${total} MXN*\n\nSigue tu pedido en vivo aquí:\n${window.location.origin}/?rest=${tenantId}&track=${orderId}\n\n¡Gracias!`;
+    msg += `\n━━━━━━━━━━━━━━━━━━━━\n*TOTAL: ${total} MXN*\n\n¡Gracias!`;
     return encodeURIComponent(msg);
   };
 
@@ -1289,7 +1263,7 @@ function App() {
   const handleSend = async ({ name, phone, delivery, address, payment, deliveryCost, total }, setSending, mode, setConfirmedTurno) => {
     if (isDisabled) return;
     setSending(true);
-    const turno = generateTurno();
+    const turno = referenciaWeb();
 
     const esPagoOnline = payment === "tarjeta";
 
@@ -1306,10 +1280,11 @@ function App() {
       } else {
         // ── Opción B: Efectivo / Transferencia / Terminal → SOLO WhatsApp ──
         // NO se guarda nada en Firestore. El cajero registra el pedido manualmente.
-        const msgWA = buildMsg({ name, phone, delivery, address, payment, deliveryCost, total, turno, orderId: "wha" });
-        window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${msgWA}`, "_blank");
-        setCart([]);
-        setShowModal(false);
+        const msgWA = buildMsg({ name, phone, delivery, address, payment, deliveryCost, total, turno });
+        const url = `https://wa.me/${numeroWA}?text=${msgWA}`;
+        // Si el navegador bloquea la ventana nueva, se abre en esta misma
+        if (!window.open(url, "_blank")) window.location.href = url;
+        setCart([]); // el modal sigue abierto para mostrar la confirmación
         playOrderConfirmed();
         setConfirmedTurno(turno);
       }
@@ -1318,7 +1293,7 @@ function App() {
       if (esPagoOnline) {
         // Mostramos el motivo real (viene del backend en api/create-preference.js)
         // en vez de un mensaje genérico, para poder diagnosticar configuración faltante.
-        alert(`❌ No se pudo iniciar el pago.\n\n${e.message || "Error desconocido."}`);
+        alert(`No se pudo iniciar el pago.\n\n${e.message || "Error desconocido."}`);
       } else {
         alert("No se pudo abrir WhatsApp. Por favor intenta de nuevo.");
       }
@@ -1341,7 +1316,6 @@ function App() {
     <div style={{ minHeight:"100vh", background:"#0A0A0A",
       display:"flex", flexDirection:"column",
       alignItems:"center", justifyContent:"center", padding:24 }}>
-      <p style={{ fontSize:48, margin:"0 0 12px" }}>🚫</p>
       <p style={{ color:"#e74c3c", fontFamily:FONT_DISPLAY,
         fontSize:22, fontWeight:900, textAlign:"center" }}>
         Servicio no disponible
@@ -1362,20 +1336,20 @@ function App() {
       <style>{SHK_CSS}</style>
 
       {/* SI HAY PEDIDO ACTIVO MUESTRA EL RASTREADOR */}
-      {trackingOrderId && <OrderTracker orderId={trackingOrderId} onClose={() => {
+      {trackingOrderId && <OrderTracker orderId={trackingOrderId} onClose={(estadoPago) => {
         setTrackingOrderId(null);
         localStorage.removeItem("trackingOrderId");
         const backup = localStorage.getItem("cartBackup");
-        if (backup) {
+        if (backup && (estadoPago === "pago_rechazado" || estadoPago === "pendiente_pago")) {
           try { setCart(JSON.parse(backup)); } catch (_) {}
-          localStorage.removeItem("cartBackup");
         }
+        localStorage.removeItem("cartBackup");
       }} />}
 
       {/* SI NO HAY PEDIDO, MUESTRA EL MENÚ */}
       {!trackingOrderId && view==="home" && (
         <Landing brand={brand} isDisabled={isDisabled} pausado={pausado} horario={horario}
-          menu={menu} cartCount={cartCount} cartTotal={cartTotal} whatsapp={WHATSAPP_NUMBER}
+          menu={menu} cartCount={cartCount} cartTotal={cartTotal} whatsapp={numeroWA}
           onOpenMenu={openMenu} onOpenCart={()=>{ openMenu(); setShowModal(true); }} />
       )}
 
@@ -1400,7 +1374,7 @@ function App() {
               <button id="btn-header-carrito" onClick={()=>setShowModal(true)} style={{
                 marginLeft:"auto",background:G.gold,border:"none",borderRadius:10,
                 padding:"7px 14px",cursor:"pointer",display:"flex",alignItems:"center",gap:7}}>
-                <span style={{fontSize:13}}>🛒</span>
+                <span style={{color:G.dark,fontWeight:700,fontSize:13}}>Pedido</span>
                 <span style={{color:G.dark,fontWeight:900,fontSize:13}}>{cartCount} · ${cartTotal}</span>
               </button>
             )}
@@ -1409,7 +1383,6 @@ function App() {
 
         {menuLoading ? (
           <div style={{textAlign:"center",padding:"60px 20px"}}>
-            <p style={{fontSize:28,margin:"0 0 8px"}}>🍽️</p>
             <p style={{color:G.textSub,fontSize:13}}>Cargando menú…</p>
           </div>
         ) : categories.length === 0 ? (
@@ -1424,7 +1397,7 @@ function App() {
               <DeliveryPicker value={entrega} onChange={setEntrega} />
               <div style={{background:G.dark,borderRadius:12,padding:"10px 16px",margin:"12px 0 14px"}}>
                 <p style={{color:"#ddd",fontSize:12,margin:0,lineHeight:1.5}}>
-                  💣 <span style={{color:G.goldLight,fontWeight:700}}>Convierte cualquier rollo en BOMBA</span>
+                  <span style={{color:G.goldLight,fontWeight:700}}>Convierte cualquier rollo en BOMBA</span>
                   {" "}por solo ${BOMBA_PRICE}, con Philadelphia, aguacate y pepino.
                 </p>
               </div>
@@ -1443,7 +1416,7 @@ function App() {
                         border:`1.5px solid ${on?G.gold:G.divider}`,
                         background:on?G.gold:"#fff",color:on?G.dark:G.textSub,
                         fontWeight:700,fontSize:13,transition:"all .15s"
-                      }}>{CAT_ICONS[c]} {c}</button>
+                      }}>{c}</button>
                   );
                 })}
               </div>
@@ -1458,7 +1431,7 @@ function App() {
                   background:`linear-gradient(100deg,${G.dark},#2a1e10)`,borderLeft:`5px solid ${G.gold}`,
                   borderRadius:14,padding:"12px 18px"}}>
                   <h2 style={{color:G.goldLight,fontFamily:FONT_DISPLAY,fontSize:30,margin:0,fontWeight:700}}>
-                    {CAT_ICONS[cat]} {cat}
+                    {cat}
                   </h2>
                   <span style={{color:"#ece8df",fontSize:13}}>
                     {filteredItems.length} opcion{filteredItems.length!==1?"es":""}
@@ -1476,7 +1449,6 @@ function App() {
 
                 {filteredItems.length === 0 && (
                   <div style={{textAlign:"center",padding:"40px 20px"}}>
-                    <p style={{fontSize:32,margin:"0 0 8px"}}>🔍</p>
                     <p style={{color:G.textSub,fontSize:14}}>
                       {search ? `Sin resultados para "${search}"` : "No hay platillos con esos filtros."}
                     </p>

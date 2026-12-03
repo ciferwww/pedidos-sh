@@ -28,11 +28,11 @@ const SITE = {
   vision: "Ser el lugar al que siempre quieres volver a pedir.",
 
   razones: [
-    { icono:"🔥", titulo:"Hecho al momento",
+    { icono:"01", titulo:"Hecho al momento",
       texto:"Cada platillo se prepara cuando lo pides, para que llegue como debe." },
-    { icono:"🛵", titulo:"Pides como quieras",
+    { icono:"02", titulo:"Pides como quieras",
       texto:"Recoge en el restaurante o pide a domicilio. Paga en línea, en efectivo o por transferencia." },
-    { icono:"📍", titulo:"Sigue tu pedido en vivo",
+    { icono:"03", titulo:"Sigue tu pedido en vivo",
       texto:"Mira cada etapa, desde que lo recibimos hasta que sale hacia ti." },
   ],
 
@@ -309,7 +309,7 @@ export default function Landing({
     .lp-why-card:hover { transform:translateY(-10px); background:rgba(226,188,126,.16); border-color:${G.goldLight};
       box-shadow:0 18px 44px rgba(0,0,0,.35); }
     .lp-why-ico { width:58px; height:58px; border-radius:50%; background:${G.gold}; display:flex; align-items:center;
-      justify-content:center; font-size:28px; margin-bottom:18px; transition:transform .45s cubic-bezier(.3,1.6,.5,1); }
+      justify-content:center; font-family:${FONT_DISPLAY}; font-weight:700; color:${G.dark}; font-size:24px; margin-bottom:18px; transition:transform .45s cubic-bezier(.3,1.6,.5,1); }
     .lp-why-card:hover .lp-why-ico { transform:rotate(-12deg) scale(1.15); }
     .lp-why-card h3 { font-size:28px; margin-bottom:8px; color:${G.goldLight}; }
     .lp-why-card p { margin:0; color:#ece8df; font-size:15px; line-height:1.6; }
@@ -442,7 +442,7 @@ export default function Landing({
           </div>
           <div className="lp-nav-actions">
             {cartCount > 0 && (
-              <button className="lp-pill ghost" onClick={onOpenCart}>🛒 {cartCount} · ${cartTotal}</button>
+              <button className="lp-pill ghost" onClick={onOpenCart}>Pedido: {cartCount} · ${cartTotal}</button>
             )}
             <button className="lp-pill" onClick={()=>onOpenMenu()}>Ver menú</button>
           </div>

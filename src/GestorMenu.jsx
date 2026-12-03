@@ -38,7 +38,6 @@ import { useTenant, useTenantConfig } from "./TenantContext";
 const CATEGORIAS_SUGERIDAS = ["Botanas","Sushi","Platillos","Entradas","Hamburguesas","Paquetes","Bebidas"];
 const ALL_TAGS = ["Picante","Popular","Individual"];
 const TAG_COLORS = { Picante:"#e74c3c", Popular:"#B8892A", Individual:"#2980b9" };
-const TAG_ICONS  = { Picante:"🌶", Popular:"⭐", Individual:"👤" };
 
 // Descripciones genéricas de respaldo por categoría — útiles como punto de
 // partida mientras se escribe el texto definitivo de cada platillo desde
@@ -105,11 +104,11 @@ export default function GestorMenu() {
       };
       if (data.id) {
         await updateDoc(doc(colRef("paquetes"), data.id), payload);
-        showToast("Paquete actualizado ✓");
+        showToast("Paquete actualizado");
       } else {
         payload.creadoEn = serverTimestamp();
         await addDoc(colRef("paquetes"), payload);
-        showToast("Paquete creado ✓");
+        showToast("Paquete creado");
       }
       setEditingPkg(null);
       setCreatingPkg(false);
@@ -187,10 +186,10 @@ export default function GestorMenu() {
       if (isNew) {
         payload.creadoEn = serverTimestamp();
         await addDoc(colRef("productos"), payload);
-        showToast("Producto creado ✓");
+        showToast("Producto creado");
       } else {
         await updateDoc(doc(colRef("productos"), data.id), payload);
-        showToast("Cambios guardados ✓");
+        showToast("Cambios guardados");
       }
       setEditing(null);
       setCreating(false);
@@ -235,7 +234,7 @@ export default function GestorMenu() {
       {/* Header */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
         <div>
-          <h2 style={{ color: G.dark, fontFamily: "Georgia,serif", margin: "0 0 2px" }}>🍽️ Gestor de Menú</h2>
+          <h2 style={{ color: G.dark, fontFamily: "Georgia,serif", margin: "0 0 2px" }}>Gestor de Menú</h2>
           <p style={{ color: G.textSub, fontSize: 12, margin: 0 }}>
             Edita productos, precios, fotos y disponibilidad. Se refleja al instante en el menú del cliente y en el punto de venta.
           </p>
@@ -258,8 +257,8 @@ export default function GestorMenu() {
       <div style={{ display: "flex", gap: 4, marginBottom: 16, background: "#f5f1ea",
         borderRadius: 10, padding: 4, width: "fit-content", border: `1px solid ${G.divider}` }}>
         {[
-          { key: "productos", label: "🍽️ Productos" },
-          { key: "paquetes",  label: "📦 Paquetes" },
+          { key: "productos", label: "Productos" },
+          { key: "paquetes",  label: "Paquetes" },
         ].map(t => (
           <button key={t.key} onClick={() => setVistaTab(t.key)} style={{
             padding: "7px 18px", borderRadius: 8, border: "none", cursor: "pointer",
@@ -278,7 +277,7 @@ export default function GestorMenu() {
           padding: "11px 18px", borderRadius: 10, fontSize: 13, fontWeight: 700,
           boxShadow: "0 8px 24px #0004", animation: "toastIn .2s ease",
         }}>
-          {toast.ok ? "✓ " : "⚠ "}{toast.msg}
+          {toast.msg}
         </div>
       )}
 
@@ -290,7 +289,7 @@ export default function GestorMenu() {
             id="gm-busqueda"
             value={busqueda}
             onChange={e => setBusqueda(e.target.value)}
-            placeholder="🔍 Buscar producto…"
+            placeholder="Buscar producto…"
             style={{
               flex: "1 1 220px", padding: "9px 14px", borderRadius: 9, border: `1.5px solid ${G.divider}`,
               fontSize: 13, fontFamily: "inherit", color: G.dark, outline: "none",
@@ -313,7 +312,6 @@ export default function GestorMenu() {
 
         {!loading && visibles.length === 0 && (
           <div style={{ textAlign: "center", padding: "50px 20px" }}>
-            <p style={{ fontSize: 38, margin: "0 0 8px" }}>🍱</p>
             <p style={{ color: G.textSub, margin: "0 0 16px" }}>
               {productos.length === 0 ? "Todavía no hay productos en el menú." : "Nada coincide con tu búsqueda."}
             </p>
@@ -356,7 +354,7 @@ export default function GestorMenu() {
           border: `1px solid ${G.divider}`, marginBottom: 16 }}>
           <p style={{ color: G.textSub, fontSize: 12, margin: 0 }}>
             Los paquetes combinan varios platillos a un precio especial. Aparecen en la pestaña
-            <strong> 📦 Paquetes</strong> del Punto de Venta y pueden mostrarse en el menú del cliente.
+            <strong> Combos</strong> del Punto de Venta.
           </p>
         </div>
 
@@ -364,7 +362,6 @@ export default function GestorMenu() {
 
         {!loadingPkgs && paquetes.length === 0 && (
           <div style={{ textAlign: "center", padding: "50px 20px" }}>
-            <p style={{ fontSize: 38, margin: "0 0 8px" }}>📦</p>
             <p style={{ color: G.textSub, margin: "0 0 16px" }}>Todavía no hay paquetes.</p>
             <button onClick={() => setCreatingPkg(true)} style={{
               padding: "10px 20px", borderRadius: 9, border: "none", cursor: "pointer",
@@ -383,7 +380,6 @@ export default function GestorMenu() {
               <div style={{ background: `${G.gold}14`, padding: "14px 16px 10px",
                 borderBottom: `1px solid ${G.divider}` }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 6 }}>
-                  <span style={{ fontSize: 20 }}>📦</span>
                   <div style={{ flex: 1 }}>
                     <p style={{ color: G.dark, fontWeight: 900, fontSize: 15, margin: 0,
                       fontFamily: "Georgia,serif" }}>{pkg.nombre}</p>
@@ -416,15 +412,15 @@ export default function GestorMenu() {
                   <button onClick={() => toggleDisponiblePkg(pkg)} title={pkg.disponible===false?"Mostrar":"Ocultar"} style={{
                     border: `1.5px solid ${G.divider}`, background: "#fff", borderRadius: 8,
                     cursor: "pointer", padding: "5px 8px", fontSize: 13,
-                  }}>{pkg.disponible === false ? "🙈" : "👁️"}</button>
+                  }}>{pkg.disponible === false ? "Mostrar" : "Ocultar"}</button>
                   <button onClick={() => setEditingPkg(pkg)} style={{
                     flex: 1, border: `1.5px solid ${G.gold}`, background: "transparent", color: G.gold,
                     borderRadius: 8, cursor: "pointer", padding: "5px 8px", fontSize: 13, fontWeight: 700,
-                  }}>✏️ Editar</button>
+                  }}>Editar</button>
                   <button onClick={() => deletePaquete(pkg)} style={{
                     border: "1.5px solid #e74c3c44", background: "transparent", color: "#c0392b",
                     borderRadius: 8, cursor: "pointer", padding: "5px 8px", fontSize: 13,
-                  }}>🗑️</button>
+                  }}>Borrar</button>
                 </div>
               </div>
             </div>
@@ -457,8 +453,8 @@ function ProductCard({ producto, G, onEdit, onDelete, onToggleDisponible }) {
         {p.imagen ? (
           <img src={p.imagen} alt={p.name} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
         ) : (
-          <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 34, color: G.divider }}>
-            🍽️
+          <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, color: G.divider }}>
+            Sin foto
           </div>
         )}
         {p.disponible === false && (
@@ -483,7 +479,7 @@ function ProductCard({ producto, G, onEdit, onDelete, onToggleDisponible }) {
               <span key={t} style={{
                 background: `${TAG_COLORS[t]}18`, color: TAG_COLORS[t], borderRadius: 10,
                 padding: "1px 7px", fontSize: 10, fontWeight: 800, border: `1px solid ${TAG_COLORS[t]}33`,
-              }}>{TAG_ICONS[t]} {t}</span>
+              }}>{t}</span>
             ))}
           </div>
         )}
@@ -494,15 +490,15 @@ function ProductCard({ producto, G, onEdit, onDelete, onToggleDisponible }) {
             <button onClick={onToggleDisponible} title={p.disponible === false ? "Mostrar en menú" : "Ocultar del menú"} style={{
               border: `1.5px solid ${G.divider}`, background: "#fff", borderRadius: 8, cursor: "pointer",
               padding: "5px 8px", fontSize: 13,
-            }}>{p.disponible === false ? "🙈" : "👁️"}</button>
+            }}>{p.disponible === false ? "Mostrar" : "Ocultar"}</button>
             <button onClick={onEdit} style={{
               border: `1.5px solid ${G.gold}`, background: "transparent", color: G.gold, borderRadius: 8,
               cursor: "pointer", padding: "5px 8px", fontSize: 13, fontWeight: 700,
-            }}>✏️</button>
+            }}>Editar</button>
             <button onClick={onDelete} style={{
               border: "1.5px solid #e74c3c44", background: "transparent", color: "#c0392b", borderRadius: 8,
               cursor: "pointer", padding: "5px 8px", fontSize: 13,
-            }}>🗑️</button>
+            }}>Borrar</button>
           </div>
         </div>
       </div>
@@ -549,7 +545,7 @@ function ProductEditor({ producto, categoriasSugeridas, G, onClose, onSave }) {
           position: "sticky", top: 0, background: G.offWhite, zIndex: 1,
         }}>
           <p style={{ margin: 0, fontWeight: 900, color: G.dark, fontSize: 16, fontFamily: "Georgia,serif" }}>
-            {producto.id ? "✏️ Editar producto" : "+ Nuevo producto"}
+            {producto.id ? "Editar producto" : "+ Nuevo producto"}
           </p>
           <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: G.textSub }}>✕</button>
         </div>
@@ -568,7 +564,7 @@ function ProductEditor({ producto, categoriasSugeridas, G, onClose, onSave }) {
                 {form.imagen && !imgError
                   ? <img src={form.imagen} alt="preview" onError={() => setImgError(true)}
                       style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-                  : <span style={{ fontSize: 28, color: G.divider }}>🍽️</span>}
+                  : <span style={{ fontSize: 12, color: G.textSub }}>Sin foto</span>}
               </div>
               <div style={{ flex: 1 }}>
                 <input
@@ -653,7 +649,7 @@ function ProductEditor({ producto, categoriasSugeridas, G, onClose, onSave }) {
                   border: `1.5px solid ${form.tags.includes(t) ? TAG_COLORS[t] : G.divider}`,
                   background: form.tags.includes(t) ? TAG_COLORS[t] : "transparent",
                   color: form.tags.includes(t) ? "#fff" : G.textSub, transition: "all .15s",
-                }}>{TAG_ICONS[t]} {t}</button>
+                }}>{t}</button>
               ))}
             </div>
           </div>
@@ -760,7 +756,7 @@ function PaqueteEditor({ paquete, G, onClose, onSave }) {
           display: "flex", alignItems: "center", justifyContent: "space-between",
           position: "sticky", top: 0, background: G.offWhite, zIndex: 1 }}>
           <p style={{ margin: 0, fontWeight: 900, color: G.dark, fontSize: 16, fontFamily: "Georgia,serif" }}>
-            {paquete.id ? "✏️ Editar paquete" : "📦 Nuevo paquete"}
+            {paquete.id ? "Editar paquete" : "Nuevo paquete"}
           </p>
           <button onClick={onClose} style={{ background: "none", border: "none", fontSize: 20, cursor: "pointer", color: G.textSub }}>✕</button>
         </div>
