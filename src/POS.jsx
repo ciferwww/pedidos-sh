@@ -6,6 +6,7 @@ import Checador from "./Checador";
 import {
   PROTEINS_SUSHI, PROTEINS_BURGER, PROTEINS_PLAT, SAUCES_BONELESS, SAUCES_ROLL, SUSHI_EXTRAS,
   BOMBA_PRICE, EXTRA_SUSHI, EXTRA_PLAT, MXN, redondear, sinEmoji, camposPeriodo, nuevoTurno,
+  esPlatilloSushi, fusionarExtrasMenu,
 } from "./pedidos";
 
 // ── Punto de venta ───────────────────────────────────────────────────
@@ -15,7 +16,7 @@ const PREPARACIONES_POS = ["Natural","Empanizado","Mitad y Mitad"];
 const PAGOS = [["efectivo","Efectivo"],["transferencia","Transferencia"],["terminal","Terminal"]];
 const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 const necesitaOpciones = (p) =>
-  p.hasProtein || p.hasBurgerProtein || p.sauceOptions || p.isSushi || p.hasExtras;
+  p.hasProtein || p.hasBurgerProtein || p.sauceOptions || esPlatilloSushi(p) || p.hasExtras;
 
 function useIsMobile(bp = 860) {
   const [m, setM] = useState(() => window.innerWidth < bp);
@@ -160,6 +161,7 @@ function Opciones({ item, onAdd, onClose, G }) {
   const [qty, setQty] = useState(1);
   const [error, setError] = useState("");
 
+  const esSushi = esPlatilloSushi(item);
   const proteinas = item.hasBurgerProtein ? PROTEINS_BURGER : item.hasProtein ? PROTEINS_SUSHI : [];
   const precio = redondear(Number(item.price) + (bomba ? BOMBA_PRICE : 0)
     + extras.length * EXTRA_SUSHI + platExtras.length * EXTRA_PLAT);
@@ -168,10 +170,10 @@ function Opciones({ item, onAdd, onClose, G }) {
   const agregar = () => {
     if (proteinas.length && !protein) return setError("Elige la proteína.");
     if (item.sauceOptions && !salsa) return setError("Elige la salsa.");
-    if (item.isSushi && !prep) return setError("Elige la preparación.");
+    if (esSushi && !prep) return setError("Elige la preparación.");
     onAdd({
       uid: uid(), productoId: item.id, nombre: item.name, categoria: item.categoria || "Otros",
-      precio, cantidad: qty, protein, salsa, preparacion: prep, alga: item.isSushi ? alga : null,
+      precio, cantidad: qty, protein, salsa, preparacion: prep, alga: esSushi ? alga : null,
       bomba, extras, platExtras, nota: nota.trim(),
     });
     onClose();
@@ -190,26 +192,26 @@ function Opciones({ item, onAdd, onClose, G }) {
       {proteinas.length > 0 && <Grupo G={G} titulo="Proteína">
         {proteinas.map(p => <Pill key={p} on={protein === p} onClick={() => { setProtein(p); setError(""); }}>{p}</Pill>)}
       </Grupo>}
-      {item.isSushi && <Grupo G={G} titulo="Preparación">
+      {esSushi && <Grupo G={G} titulo="Preparación">
         {PREPARACIONES_POS.map(p => <Pill key={p} on={prep === p} onClick={() => { setPrep(p); setError(""); }}>{p}</Pill>)}
       </Grupo>}
       {item.sauceOptions && <Grupo G={G} titulo="Salsa">
         {(item.sauceOptions === "roll" ? SAUCES_ROLL : SAUCES_BONELESS).map(s =>
           <Pill key={s} on={salsa === s} onClick={() => { setSalsa(s); setError(""); }}>{s}</Pill>)}
       </Grupo>}
-      {item.isSushi && <>
+      {esSushi && <>
         <Grupo G={G} titulo="Alga">
           <Pill on={alga} onClick={() => setAlga(true)}>Con alga</Pill>
           <Pill on={!alga} onClick={() => setAlga(false)}>Sin alga</Pill>
         </Grupo>
         <Grupo G={G} titulo="Ingredientes extra" hint={`+$${EXTRA_SUSHI} cada uno`}>
-          {SUSHI_EXTRAS.map(e => <Pill key={e} on={extras.includes(e)} onClick={() => alternar(setExtras)(e)}>{e}</Pill>)}
+          {SUSHI_EXTRAS.map(e => <Pill key={e} on={extras.includes(e)} onClick={() => alternar(setExtras)(e)}>{e} (+${EXTRA_SUSHI})</Pill>)}
         </Grupo>
         <Grupo G={G} titulo="Bomba" hint={`+$${BOMBA_PRICE}`}>
           <Pill on={bomba} onClick={() => setBomba(b => !b)}>{bomba ? "Bomba activada" : "Convertir en bomba"}</Pill>
         </Grupo>
       </>}
-      {item.hasExtras && !item.isSushi && <Grupo G={G} titulo="Proteína extra" hint={`+$${EXTRA_PLAT} cada una`}>
+      {item.hasExtras && !esSushi && <Grupo G={G} titulo="Proteína extra" hint={`+$${EXTRA_PLAT} cada una`}>
         {PROTEINS_PLAT.map(p => <Pill key={p} on={platExtras.includes(p)} onClick={() => alternar(setPlatExtras)(p)}>{p}</Pill>)}
       </Grupo>}
       <input className="pos-input" value={nota} onChange={e => setNota(e.target.value)}
@@ -286,7 +288,7 @@ export default function POS({ onPedidoCreado, G }) {
   }, [isMobile]);
 
   useEffect(() => onSnapshot(colRef("productos"), (snap) => {
-    setProductos(snap.docs.map(d => ({ id: d.id, ...d.data() }))
+    setProductos(fusionarExtrasMenu(snap.docs.map(d => ({ id: d.id, ...d.data() })))
       .filter(p => p.disponible !== false)
       .sort((a, b) => (a.orden ?? 999) - (b.orden ?? 999)));
     setCargando(false);

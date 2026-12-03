@@ -4,7 +4,7 @@ import { useTenant, useTenantConfig, useIsClosedHours, TenantProvider } from "./
 import { genericDescFor } from "./GestorMenu";
 import {
   PROTEINS_SUSHI, PROTEINS_BURGER, PROTEINS_PLAT, SAUCES_BONELESS, SAUCES_ROLL, SUSHI_EXTRAS,
-  BOMBA_PRICE, EXTRA_SUSHI, EXTRA_PLAT, referenciaWeb,
+  BOMBA_PRICE, EXTRA_SUSHI, EXTRA_PLAT, referenciaWeb, esPlatilloSushi, fusionarExtrasMenu,
 } from "./pedidos";
 import Landing, { FONT_DISPLAY, FONT_BODY, FoodImg, useLogo } from "./Landing";
 
@@ -322,7 +322,8 @@ function ProductSheet({ item, onAdd, onClose, disabled }) {
 
   const toggle = (setter) => (v) => setter(prev => prev.includes(v) ? prev.filter(x=>x!==v) : [...prev, v]);
 
-  const extraCost = (item.isSushi ? extras.length * EXTRA_SUSHI : 0)
+  const esSushi = esPlatilloSushi(item);
+  const extraCost = (esSushi ? extras.length * EXTRA_SUSHI : 0)
                   + (item.hasExtras ? platExtras.length * EXTRA_PLAT : 0)
                   + (bomba ? BOMBA_PRICE : 0);
   const total = (item.price + extraCost) * qty;
@@ -336,11 +337,11 @@ function ProductSheet({ item, onAdd, onClose, disabled }) {
     if (item.hasProtein && !protein)       return setError("Elige una proteína.");
     if (item.hasBurgerProtein && !protein) return setError("Elige la carne de tu hamburguesa.");
     if (item.sauceOptions && !sauce)       return setError("Elige una salsa.");
-    if (item.isSushi && !preparacion)      return setError("Elige cómo quieres tu rollo.");
+    if (esSushi && !preparacion)           return setError("Elige cómo quieres tu rollo.");
     onAdd({
       ...item, protein, sauce, bomba, extras, platExtras,
-      alga: item.isSushi ? alga : null,
-      preparacion: item.isSushi ? preparacion : null,
+      alga: esSushi ? alga : null,
+      preparacion: esSushi ? preparacion : null,
       note, qty, totalPrice: total,
     });
     onClose();
@@ -379,7 +380,7 @@ function ProductSheet({ item, onAdd, onClose, disabled }) {
             </div>
           )}
 
-          {item.isSushi && (
+          {esSushi && (
             <div style={{marginTop:18}}>
               <OptTitle required>Preparación</OptTitle>
               <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
@@ -401,15 +402,20 @@ function ProductSheet({ item, onAdd, onClose, disabled }) {
             </div>
           )}
 
-          {item.isSushi && (
+          {esSushi && (
             <>
               <div style={{marginTop:18}}>
                 <OptTitle hint={`+$${EXTRA_SUSHI} cada uno`}>Ingredientes extra</OptTitle>
                 <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                   {SUSHI_EXTRAS.map(e => (
-                    <Chip key={e} label={e} active={extras.includes(e)} onClick={()=>toggle(setExtras)(e)} />
+                    <Chip key={e} label={`${e} (+$${EXTRA_SUSHI})`} active={extras.includes(e)} onClick={()=>toggle(setExtras)(e)} />
                   ))}
                 </div>
+                {extras.includes("Ingrediente extra") && (
+                  <p style={{color:G.goldBg,fontSize:11.5,margin:"6px 0 0",fontWeight:600}}>
+                    Especifica qué ingrediente extra deseas en las instrucciones especiales.
+                  </p>
+                )}
               </div>
               <div style={{marginTop:18}}>
                 <OptTitle>Alga</OptTitle>
@@ -1138,14 +1144,14 @@ function App() {
     const unsub = onSnapshot(
       colRef("productos"),
       (snap) => {
+        const docs = fusionarExtrasMenu(snap.docs.map(d => ({ id: d.id, ...d.data() })));
         const grouped = {};
-        snap.docs.forEach(d => {
-          const data = d.data();
+        docs.forEach(data => {
           // Solo muestra productos disponibles en el menú web
           if (data.disponible === false) return;
           const cat = data.categoria || "Otros";
           if (!grouped[cat]) grouped[cat] = [];
-          grouped[cat].push({ id: d.id, ...data });
+          grouped[cat].push(data);
         });
         // Ordenar cada categoría por campo "orden"
         Object.keys(grouped).forEach(c => {
@@ -1183,8 +1189,8 @@ function App() {
   // Sugerencias del carrito: productos sin opciones obligatorias que aún no están en el pedido
   const cartIds = new Set(cart.map(i => i.id));
   const suggestions = Object.values(menu).flat().filter(i =>
-    ["Bebidas","Botanas","Entradas"].includes(i.categoria) &&
-    !i.isSushi && !i.hasProtein && !i.hasBurgerProtein && !i.sauceOptions && !i.hasExtras &&
+    ["Bebidas","Botanas","Entradas","Extras"].includes(i.categoria) &&
+    !esPlatilloSushi(i) && !i.hasProtein && !i.hasBurgerProtein && !i.sauceOptions && !i.hasExtras &&
     !cartIds.has(i.id)
   ).slice(0, 4);
   const quickAdd = (i) => addToCart({

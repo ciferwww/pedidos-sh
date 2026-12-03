@@ -83,6 +83,22 @@ function TurnoTag({ turno, G }) {
   );
 }
 
+const ORIGEN_BADGE = {
+  pos:      { label: "POS",      bg: "#f3eee4", color: "#5a4a2a" },
+  whatsapp: { label: "WhatsApp", bg: "#eafaf1", color: "#1a7a40" },
+  web:      { label: "Web",      bg: "#eef4ff", color: "#1d5fa7" },
+};
+
+const chipOpt = {
+  display: "inline-block",
+  padding: "2px 8px",
+  borderRadius: 6,
+  fontSize: 11,
+  fontWeight: 600,
+  background: "#f3efe7",
+  color: "#4a443b",
+};
+
 // ── OrderCard ────────────────────────────────────────────────────────
 export function OrderCard({ pedido, onChangeEstado, G, abierto = false }) {
   const [open,setOpen]=useState(abierto);
@@ -94,107 +110,183 @@ export function OrderCard({ pedido, onChangeEstado, G, abierto = false }) {
   const origenLabel = pedido.origen==="pos"
     ? (pedido.mesa?"Mesa "+pedido.mesa:"Mostrador")
     : pedido.entrega==="recoger"?"Recoger":"Domicilio";
+  const canal = ORIGEN_BADGE[pedido.origen] || ORIGEN_BADGE.web;
+  const totalArticulos = (pedido.articulos || []).reduce((s, a) => s + (a.cantidad || 1), 0);
 
   // Semaphore border color
-  let borderColor = est.color + "33";
+  let accentColor = est.color;
+  let borderColor = est.color + "44";
   if (pedido.creadoEn?.toDate && pedido.estado !== "entregado") {
     const mins = Math.floor((Date.now() - pedido.creadoEn.toDate().getTime()) / 60_000);
-    if      (mins <= 15) borderColor = "#27ae6055";
-    else if (mins <= 25) borderColor = "#f39c1255";
-    else                 borderColor = "#e74c3c88";
+    if      (mins <= 15) { accentColor = "#27ae60"; borderColor = "#27ae6055"; }
+    else if (mins <= 25) { accentColor = "#f39c12"; borderColor = "#f39c1266"; }
+    else                 { accentColor = "#e74c3c"; borderColor = "#e74c3c99"; }
   }
 
   return (
-    <div style={{background:G.cardBg,borderRadius:14,marginBottom:10,
-      border:`2px solid ${borderColor}`,overflow:"hidden",
-      transition:"border-color .5s,box-shadow .5s",
-      boxShadow:pedido.estado==="nuevo"?`0 0 0 2px ${borderColor},0 4px 20px ${borderColor}44`:"0 2px 8px #0001"}}>
-      <div style={{display:"flex",alignItems:"center",padding:"13px 16px",gap:10,
-        borderBottom:open?`1px solid ${G.divider}`:"none",cursor:"pointer",
-        background:open?"#faf6ef":"transparent"}}
+    <div className="adm-order-card" style={{
+      background:G.cardBg, borderRadius:16,
+      border:`1.5px solid ${pedido.estado==="nuevo" ? borderColor : G.divider}`,
+      overflow:"hidden",
+      boxShadow:pedido.estado==="nuevo"
+        ? `0 8px 28px ${borderColor}44, 0 2px 10px rgba(0,0,0,.06)`
+        : "0 4px 16px rgba(10,10,10,.05)",
+    }}>
+      {/* Barra superior de estado */}
+      <div style={{ height:4, background: `linear-gradient(90deg, ${est.color}, ${accentColor})` }} />
+
+      <div style={{
+        display:"flex", alignItems:"flex-start", padding:"14px 16px", gap:12,
+        borderBottom:open?`1px solid ${G.divider}`:"none", cursor:"pointer",
+        background:open?"#faf7f1":"transparent", transition:"background .2s",
+      }}
         onClick={()=>setOpen(!open)}>
-        <div style={{background:est.bg,border:`1.5px solid ${est.color}`,
-          borderRadius:20,padding:"3px 10px",fontSize:11,fontWeight:800,color:est.color,whiteSpace:"nowrap",
-          boxShadow:`0 2px 6px ${est.color}22`}}>
-          <EstadoDot color={est.color} /> {est.label}</div>
         <div style={{flex:1,minWidth:0}}>
-          <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap"}}>
-            <p style={{color:G.dark,fontWeight:800,fontSize:14,margin:0,
-              overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{pedido.nombre}</p>
+          <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap",marginBottom:6}}>
+            <span style={{
+              background:est.bg, border:`1px solid ${est.color}66`,
+              borderRadius:999, padding:"3px 10px", fontSize:11, fontWeight:800, color:est.color, whiteSpace:"nowrap",
+              display:"inline-flex", alignItems:"center",
+            }}>
+              <EstadoDot color={est.color} /> {est.label}
+            </span>
             <TurnoTag turno={pedido.turno} G={G} />
-          </div>
-          <div style={{display:"flex",alignItems:"center",gap:7,marginTop:3,flexWrap:"wrap"}}>
-            <p style={{color:G.textSub,fontSize:11,margin:0}}>{origenLabel}</p>
+            <span style={{
+              background:canal.bg, color:canal.color, borderRadius:999,
+              padding:"2px 9px", fontSize:10.5, fontWeight:700,
+            }}>{canal.label} · {origenLabel}</span>
             {pedido.estado !== "entregado" && <PedidoTimer creadoEn={pedido.creadoEn} />}
           </div>
+          <p style={{color:G.dark,fontWeight:800,fontSize:16,margin:0,
+            overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{pedido.nombre}</p>
+          <p style={{color:G.textSub,fontSize:11.5,margin:"3px 0 0"}}>
+            {totalArticulos} {totalArticulos===1?"artículo":"artículos"} · {fecha}
+            {pedido.pago ? ` · ${pedido.pago}` : ""}
+          </p>
         </div>
-        <div style={{textAlign:"right"}}>
-          <p style={{color:G.gold,fontWeight:900,fontSize:17,margin:0,fontFamily:"Georgia,serif"}}>${pedido.totalFinal ?? pedido.total}</p>
-          <p style={{color:G.textSub,fontSize:10,margin:"2px 0 0"}}>{fecha}</p>
+        <div style={{textAlign:"right",flexShrink:0}}>
+          <p style={{color:G.goldBg,fontWeight:700,fontSize:24,margin:0,fontFamily:FONT_DISPLAY,lineHeight:1}}>
+            ${(pedido.totalFinal ?? pedido.total ?? 0).toLocaleString("es-MX")}
+          </p>
+          <span style={{
+            display:"inline-block", marginTop:6, padding:"2px 8px", borderRadius:999,
+            background:G.warmGray, color:G.textSub, fontSize:10.5, fontWeight:700,
+          }}>
+            {open?"Ocultar ▲":"Ver detalle ▼"}
+          </span>
         </div>
-        <span style={{color:G.textSub,fontSize:12,marginLeft:4}}>{open?"▲":"▼"}</span>
       </div>
+
       {open&&(
-        <div style={{padding:"14px 16px",background:"#fdfaf4"}}>
-          <div style={{display:"flex",gap:12,marginBottom:10,flexWrap:"wrap"}}>
-            {pedido.telefono&&<span style={{color:G.gold,fontSize:13,fontWeight:700}}>{pedido.telefono}</span>}
-            {pedido.pago&&<span style={{background:G.warmGray,borderRadius:8,padding:"2px 10px",
-              color:G.textSub,fontSize:12,fontWeight:600}}>
-              {pedido.pago}</span>}
-            {pedido.direccion&&<span style={{color:G.textSub,fontSize:12}}>{pedido.direccion}</span>}
-          </div>
+        <div style={{padding:"14px 16px 16px",background:"#fdfbf7"}}>
+          {(pedido.telefono || pedido.pago || pedido.direccion) && (
+            <div style={{display:"flex",gap:8,marginBottom:12,flexWrap:"wrap",alignItems:"center"}}>
+              {pedido.telefono&&(
+                <a href={`tel:${String(pedido.telefono).replace(/\D/g,"")}`} onClick={e=>e.stopPropagation()}
+                  style={{background:"#fff8ea",border:`1px solid ${G.gold}55`,borderRadius:8,padding:"4px 10px",
+                    color:G.goldBg,fontSize:12,fontWeight:700,textDecoration:"none"}}>
+                  Tel: {pedido.telefono}
+                </a>
+              )}
+              {pedido.pago&&(
+                <span style={{background:G.warmGray,borderRadius:8,padding:"4px 10px",
+                  color:G.dark,fontSize:12,fontWeight:700,textTransform:"capitalize"}}>
+                  Pago: {pedido.pago}
+                </span>
+              )}
+              {pedido.direccion&&(
+                <span style={{background:"#fff",border:`1px solid ${G.divider}`,borderRadius:8,padding:"4px 10px",
+                  color:G.textSub,fontSize:12,flex:"1 1 200px"}}>
+                  Dir: {pedido.direccion}
+                </span>
+              )}
+            </div>
+          )}
 
           {pedido.descuentoAplicado > 0 && (
-            <div style={{background:"#fff8ee",borderRadius:9,padding:"9px 12px",marginBottom:10,
-              border:`1px solid ${G.divider}`,display:"flex",gap:16,flexWrap:"wrap"}}>
+            <div style={{background:"#fff8ee",borderRadius:10,padding:"9px 12px",marginBottom:12,
+              border:`1px solid ${G.divider}`,display:"flex",gap:16,flexWrap:"wrap",alignItems:"center"}}>
               <span style={{color:G.textSub,fontSize:12}}>Subtotal: <strong>${pedido.subtotal}</strong></span>
               <span style={{color:"#c0392b",fontSize:12}}>
                 Descuento ({pedido.tipoDescuento}): <strong>−${pedido.descuentoAplicado.toFixed(2)}</strong>
               </span>
-              <span style={{color:G.gold,fontSize:12,fontWeight:900}}>Total: ${pedido.totalFinal?.toFixed(2)}</span>
+              <span style={{color:G.goldBg,fontSize:12,fontWeight:800,marginLeft:"auto"}}>
+                Total: ${pedido.totalFinal?.toFixed(2)}
+              </span>
             </div>
           )}
 
-          <div style={{borderTop:`1px solid ${G.divider}`,paddingTop:10,marginBottom:10}}>
-            {pedido.articulos?.map((a,i)=>(
-              <div key={i} style={{display:"flex",justifyContent:"space-between",
-                padding:"6px 0",borderBottom:`1px solid ${G.divider}22`}}>
-                <div>
-                  <span style={{color:G.dark,fontWeight:700,fontSize:13}}>
-                    {a.cantidad>1&&`${a.cantidad}× `}{sinEmoji(a.nombre)}
-                    {a.bomba&&<span style={{color:"#c0392b",fontSize:9,fontWeight:900,marginLeft:4,letterSpacing:.5}}>BOMBA</span>}
-                  </span>
-                  {a.preparacion&&<span style={{color:G.textSub,fontSize:11,marginLeft:5}}>({a.preparacion})</span>}
-                  {a.protein&&<span style={{color:G.textSub,fontSize:11,marginLeft:5}}>({a.protein})</span>}
-                  {a.salsa&&<span style={{color:G.textSub,fontSize:11,marginLeft:5}}>[{a.salsa}]</span>}
-                  {a.alga !== null && a.alga !== undefined &&
-                    <span style={{color:G.textSub,fontSize:11,marginLeft:5}}>({a.alga ? "Con alga" : "Sin alga"})</span>}
-                  {a.extras?.length>0&&<span style={{color:G.textSub,fontSize:11,marginLeft:5}}>+{a.extras.join(",")}</span>}
-                  {a.platExtras?.length>0&&<span style={{color:G.textSub,fontSize:11,marginLeft:5}}>+ {a.platExtras.join(", ")}</span>}
-                  {a.itemsPaquete?.length>0&&<p style={{color:G.textSub,fontSize:11,margin:"3px 0 0"}}>{a.itemsPaquete.join(", ")}</p>}
-                  {a.nota&&<p style={{color:"#d4850a",fontSize:11,margin:"3px 0 0",fontStyle:"italic",
-                    background:"#fff8ee",borderRadius:6,padding:"2px 8px",display:"inline-block"}}>{a.nota}</p>}
+          <div style={{
+            background:"#fff", border:`1px solid ${G.divider}`, borderRadius:12,
+            padding:"4px 12px", marginBottom:12,
+          }}>
+            {pedido.articulos?.map((a,i)=>{
+              const opciones = [
+                a.preparacion,
+                a.protein,
+                a.salsa ? `Salsa ${a.salsa}` : "",
+                a.alga !== null && a.alga !== undefined ? (a.alga ? "Con alga" : "Sin alga") : "",
+                ...(a.extras || []).map(x => `+ ${x}`),
+                ...(a.platExtras || []).map(p => `+ ${p}`),
+              ].filter(Boolean);
+              return (
+                <div key={i} style={{
+                  display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:10,
+                  padding:"10px 0", borderBottom:i < pedido.articulos.length - 1 ? `1px solid ${G.divider}88` : "none",
+                }}>
+                  <div style={{minWidth:0,flex:1}}>
+                    <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap"}}>
+                      <span style={{
+                        background:G.dark, color:G.goldLight, borderRadius:6,
+                        padding:"1px 7px", fontSize:11.5, fontWeight:800,
+                      }}>{a.cantidad || 1}×</span>
+                      <span style={{color:G.dark,fontWeight:700,fontSize:13.5}}>{sinEmoji(a.nombre)}</span>
+                      {a.bomba&&(
+                        <span style={{background:"#fdecea",color:"#c0392b",border:"1px solid #e74c3c55",
+                          borderRadius:6,padding:"1px 6px",fontSize:9.5,fontWeight:900,letterSpacing:.5}}>BOMBA</span>
+                      )}
+                    </div>
+                    {opciones.length > 0 && (
+                      <div style={{display:"flex",flexWrap:"wrap",gap:4,marginTop:5}}>
+                        {opciones.map((op, idx) => <span key={idx} style={chipOpt}>{op}</span>)}
+                      </div>
+                    )}
+                    {a.itemsPaquete?.length>0&&(
+                      <p style={{color:G.textSub,fontSize:11.5,margin:"4px 0 0"}}>{a.itemsPaquete.join(", ")}</p>
+                    )}
+                    {a.nota&&(
+                      <p style={{color:"#9a5b07",fontSize:11.5,margin:"5px 0 0",fontStyle:"italic",fontWeight:600,
+                        background:"#fff6e5",border:`1px solid ${G.gold}44`,borderRadius:7,padding:"3px 9px",display:"inline-block"}}>
+                        Nota: {a.nota}
+                      </p>
+                    )}
+                  </div>
+                  <span style={{color:G.goldBg,fontWeight:800,fontSize:14,whiteSpace:"nowrap"}}>${a.subtotal}</span>
                 </div>
-                <span style={{color:G.gold,fontWeight:800,fontSize:13,marginLeft:10}}>${a.subtotal}</span>
-              </div>
-            ))}
+              );
+            })}
             {pedido.costoEnvio>0&&(
-              <div style={{display:"flex",justifyContent:"space-between",padding:"6px 0"}}>
-                <span style={{color:G.textSub,fontSize:13}}>Envío</span>
-                <span style={{color:G.gold,fontWeight:800,fontSize:13}}>${pedido.costoEnvio}</span>
+              <div style={{display:"flex",justifyContent:"space-between",padding:"9px 0",borderTop:`1px dashed ${G.divider}`}}>
+                <span style={{color:G.textSub,fontSize:12.5,fontWeight:600}}>Costo de envío</span>
+                <span style={{color:G.goldBg,fontWeight:800,fontSize:13}}>${pedido.costoEnvio}</span>
               </div>
             )}
           </div>
+
           {nextEstado&&(
-            <button id={`btn-estado-${pedido.id}`} onClick={()=>onChangeEstado(pedido.id,nextEstado)} style={{
-              width:"100%",padding:"10px",borderRadius:9,border:"none",
+            <button id={`btn-estado-${pedido.id}`} className="adm-state-btn" onClick={()=>onChangeEstado(pedido.id,nextEstado)} style={{
+              width:"100%",padding:"11px 14px",borderRadius:11,border:"none",
               background:ESTADOS[nextEstado].color,color:"#fff",
-              fontWeight:800,fontSize:13,cursor:"pointer",
-              boxShadow:`0 3px 12px ${ESTADOS[nextEstado].color}44`,
-              transition:"filter .15s"}}>
-              Marcar como "{ESTADOS[nextEstado].label}"</button>
+              fontWeight:800,fontSize:13.5,cursor:"pointer",
+              boxShadow:`0 4px 14px ${ESTADOS[nextEstado].color}44`,
+              transition:"transform .18s, filter .18s, box-shadow .18s"}}>
+              Marcar como "{ESTADOS[nextEstado].label}" →</button>
           )}
-          {!nextEstado&&<p style={{textAlign:"center",color:"#27ae60",fontSize:12,margin:0,fontWeight:700}}>Completado</p>}
+          {!nextEstado&&(
+            <div style={{textAlign:"center",padding:"6px 10px",borderRadius:9,background:"#eafaf1",color:"#1a7a40",fontSize:12,fontWeight:800}}>
+              Pedido completado y entregado
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -399,6 +491,9 @@ function Dashboard({ empleado, onLogout }) {
   const [pedidos,setPedidos]=useState([]);
   const [loading,setLoading]=useState(true);
   const [filtro,setFiltro]=useState("todos");
+  const [busquedaPedido,setBusquedaPedido]=useState("");
+  const [canalFiltro,setCanalFiltro]=useState("todos");
+  const [vistaPedidos,setVistaPedidos]=useState("grid"); // "grid" | "tablero"
   const stablePlayBeep = useCallback(playNewOrderBeep, []); // eslint-disable-line react-hooks/exhaustive-deps
   const { colors: G, brand, isSuspended: tenantSuspended } = useTenantConfig();
 
@@ -418,7 +513,15 @@ function Dashboard({ empleado, onLogout }) {
     catch(e){ console.error(e); alert("No se pudo cambiar el estado del pedido."); }
   };
 
-  const filtrados=filtro==="todos"?pedidos:pedidos.filter(p=>p.estado===filtro);
+  const qPedido = busquedaPedido.trim().toLowerCase();
+  const coincidePedido = (p) => {
+    const canal = p.origen || "web";
+    if (canalFiltro !== "todos" && canal !== canalFiltro) return false;
+    if (!qPedido) return true;
+    return [p.nombre, p.turno, p.mesa, p.telefono, p.direccion]
+      .some(v => String(v || "").toLowerCase().includes(qPedido));
+  };
+  const filtrados = pedidos.filter(p => (filtro==="todos" || p.estado===filtro) && coincidePedido(p));
   const counts={
     todos:pedidos.length,
     nuevo:pedidos.filter(p=>p.estado==="nuevo").length,
@@ -453,7 +556,17 @@ function Dashboard({ empleado, onLogout }) {
       <style>{`
         @keyframes badgePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.6;transform:scale(1.15)}}
         @keyframes beepRing{0%,100%{transform:scale(1)}20%,80%{transform:scale(1.08)}}
+        @keyframes admRise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
         .dash-tab:hover{color:${G.gold} !important;background:#ffffff12 !important;}
+        .adm-order-card{animation:admRise .35s cubic-bezier(.2,.7,.2,1) both;transition:transform .25s cubic-bezier(.2,.7,.2,1),box-shadow .25s,border-color .25s;}
+        .adm-order-card:hover{transform:translateY(-3px);box-shadow:0 14px 32px rgba(10,10,10,.11) !important;}
+        .adm-state-btn:hover{transform:translateY(-1px);filter:brightness(1.06);}
+        .adm-state-btn:active{transform:scale(.98);}
+        .adm-kpi-card{transition:transform .22s,border-color .22s,box-shadow .22s;}
+        .adm-kpi-card:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(10,10,10,.08);}
+        .adm-orders-grid{display:grid;gap:14px;align-items:start;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));}
+        .adm-kanban{display:grid;gap:16px;align-items:start;grid-template-columns:repeat(3,minmax(0,1fr));}
+        @media (max-width:980px){.adm-kanban{grid-template-columns:1fr;}}
       `}</style>
 
       {/* Header — dos filas para no amontonar */}
@@ -555,39 +668,179 @@ function Dashboard({ empleado, onLogout }) {
       {tab==="dash"&&<DashboardGerencial />}
       {tab==="nomina"&&<NominaPanel />}
       {tab==="pedidos"&&TABS.length>0&&(
-        <div style={{padding:"14px 16px"}}>
-          <div style={{display:"flex",gap:6,marginBottom:14,overflowX:"auto",paddingBottom:4}}>
+        <div style={{maxWidth:1320,margin:"0 auto",padding:"20px 18px 60px"}}>
+          {/* Encabezado ejecutivo de Pedidos */}
+          <div style={{
+            background:G.dark,borderRadius:18,padding:"18px 20px",marginBottom:16,
+            borderBottom:`3px solid ${G.gold}`,position:"relative",overflow:"hidden",
+            display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"space-between",gap:14,
+            boxShadow:"0 12px 30px rgba(10,10,10,.16)",
+          }}>
+            <div>
+              <h2 style={{margin:0,color:G.goldLight,fontFamily:FONT_DISPLAY,fontSize:30,fontWeight:700,lineHeight:1.05}}>
+                Centro de Pedidos
+              </h2>
+              <p style={{margin:"4px 0 0",color:"#c4baa5",fontSize:12.5}}>
+                Seguimiento en vivo de cocina, mostrador, WhatsApp y menú digital
+              </p>
+            </div>
+            <div style={{display:"flex",gap:6,background:"rgba(255,255,255,.08)",padding:4,borderRadius:12,border:"1px solid rgba(255,255,255,.14)"}}>
+              {[
+                { key:"grid", label:"Cuadrícula" },
+                { key:"tablero", label:"Tablero cocina" },
+              ].map(v => (
+                <button key={v.key} onClick={() => setVistaPedidos(v.key)} style={{
+                  padding:"7px 14px",borderRadius:9,border:"none",cursor:"pointer",fontSize:12,fontWeight:700,
+                  transition:"all .18s",
+                  background:vistaPedidos===v.key?G.gold:"transparent",
+                  color:vistaPedidos===v.key?G.dark:"#ece8df",
+                }}>{v.label}</button>
+              ))}
+            </div>
+          </div>
+
+          {/* KPIs rápidos */}
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(175px,1fr))",gap:12,marginBottom:16}}>
             {[
-              {key:"todos",label:"Todos",color:"#5a4a2a"},
-              {key:"nuevo",label:"Nuevos",color:ESTADOS.nuevo.color},
-              {key:"en_proceso",label:"En proceso",color:ESTADOS.en_proceso.color},
-              {key:"listo",label:"Listos",color:ESTADOS.listo.color},
-              {key:"entregado",label:"Entregados",color:ESTADOS.entregado.color},
-            ].map(f=>(
-              <button key={f.key} id={`filtro-${f.key}`} onClick={()=>setFiltro(f.key)} style={{
-                padding:"7px 16px",borderRadius:20,cursor:"pointer",whiteSpace:"nowrap",
-                border:`2px solid ${filtro===f.key?f.color:G.divider}`,
-                background:filtro===f.key?f.color:"#fff",
-                color:filtro===f.key?"#fff":G.textSub,
-                fontWeight:700,fontSize:12,transition:"all .18s",
-                boxShadow:filtro===f.key?`0 2px 10px ${f.color}44`:"none"}}>
-                {f.label}{counts[f.key]>0&&(
-                  <span style={{background:"rgba(255,255,255,.25)",
-                    borderRadius:10,padding:"1px 6px",fontSize:10,marginLeft:5}}>
-                    {counts[f.key]}</span>
-                )}
+              { key:"nuevo", label:"Nuevos por atender", val:counts.nuevo, color:ESTADOS.nuevo.color, sub:"Requieren confirmación" },
+              { key:"en_proceso", label:"En cocina", val:counts.en_proceso, color:ESTADOS.en_proceso.color, sub:"Preparándose ahora" },
+              { key:"listo", label:"Listos", val:counts.listo, color:ESTADOS.listo.color, sub:"Para entregar o recoger" },
+              { key:"todos", label:"Por cobrar / activo", val:`$${pendiente.toLocaleString("es-MX")}`, color:G.goldBg, sub:`${counts.nuevo + counts.en_proceso + counts.listo} pedidos activos` },
+            ].map(k => (
+              <button key={k.key} className="adm-kpi-card" onClick={() => { setVistaPedidos("grid"); setFiltro(k.key); }} style={{
+                textAlign:"left",background:G.cardBg,borderRadius:14,padding:"14px 16px",cursor:"pointer",
+                border:`1.5px solid ${filtro===k.key && vistaPedidos==="grid" ? k.color : G.divider}`,
+                borderTop:`3px solid ${k.color}`,fontFamily:"inherit",
+              }}>
+                <p style={{margin:0,fontSize:11,fontWeight:800,color:G.textSub,letterSpacing:.6,textTransform:"uppercase"}}>{k.label}</p>
+                <p style={{margin:"4px 0 2px",fontFamily:FONT_DISPLAY,fontSize:30,fontWeight:700,color:G.dark,lineHeight:1}}>{k.val}</p>
+                <p style={{margin:0,fontSize:11,color:G.textSub}}>{k.sub}</p>
               </button>
             ))}
           </div>
+
+          {/* Barra de búsqueda y filtros */}
+          <div style={{
+            background:G.cardBg,borderRadius:16,padding:"14px 16px",border:`1px solid ${G.divider}`,
+            marginBottom:18,display:"flex",flexDirection:"column",gap:12,
+          }}>
+            <div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
+              <input
+                value={busquedaPedido}
+                onChange={e=>setBusquedaPedido(e.target.value)}
+                placeholder="Buscar por cliente, #turno, mesa o teléfono…"
+                style={{
+                  flex:"1 1 240px",padding:"9px 13px",borderRadius:10,border:`1.5px solid ${G.divider}`,
+                  fontSize:13,fontFamily:"inherit",background:G.offWhite,color:G.dark,outline:"none",
+                }}
+              />
+              <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
+                {[
+                  ["todos","Todos los canales"],
+                  ["web","Menú digital"],
+                  ["pos","POS"],
+                  ["whatsapp","WhatsApp"],
+                ].map(([val, lbl]) => (
+                  <button key={val} onClick={()=>setCanalFiltro(val)} style={{
+                    padding:"7px 12px",borderRadius:999,cursor:"pointer",fontSize:11.5,fontWeight:700,
+                    border:`1.5px solid ${canalFiltro===val ? G.gold : G.divider}`,
+                    background:canalFiltro===val ? `${G.gold}24` : "#fff",
+                    color:canalFiltro===val ? G.dark : G.textSub,transition:"all .15s",
+                  }}>{lbl}</button>
+                ))}
+              </div>
+            </div>
+
+            {vistaPedidos==="grid" && (
+              <div style={{display:"flex",gap:6,overflowX:"auto",paddingBottom:2}}>
+                {[
+                  {key:"todos",label:"Todos",color:"#5a4a2a"},
+                  {key:"nuevo",label:"Nuevos",color:ESTADOS.nuevo.color},
+                  {key:"en_proceso",label:"En proceso",color:ESTADOS.en_proceso.color},
+                  {key:"listo",label:"Listos",color:ESTADOS.listo.color},
+                  {key:"entregado",label:"Entregados",color:ESTADOS.entregado.color},
+                ].map(f=>(
+                  <button key={f.key} id={`filtro-${f.key}`} onClick={()=>setFiltro(f.key)} style={{
+                    padding:"7px 15px",borderRadius:20,cursor:"pointer",whiteSpace:"nowrap",
+                    border:`1.5px solid ${filtro===f.key?f.color:G.divider}`,
+                    background:filtro===f.key?f.color:"#fff",
+                    color:filtro===f.key?"#fff":G.textSub,
+                    fontWeight:700,fontSize:12,transition:"all .18s",
+                    boxShadow:filtro===f.key?`0 4px 12px ${f.color}44`:"none"}}>
+                    {f.label}
+                    {counts[f.key]>0&&(
+                      <span style={{
+                        background:filtro===f.key?"rgba(255,255,255,.25)":G.warmGray,
+                        color:filtro===f.key?"#fff":G.dark,
+                        borderRadius:10,padding:"1px 7px",fontSize:10,marginLeft:6,fontWeight:800}}>
+                        {counts[f.key]}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
           {loading&&<p style={{textAlign:"center",color:G.textSub,padding:40}}>Cargando pedidos…</p>}
-          {!loading&&filtrados.length===0&&(
-            <div style={{textAlign:"center",padding:40}}>
-              <p style={{color:G.textSub}}>No hay pedidos {filtro!=="todos"?`"${ESTADOS[filtro]?.label}"`:""}</p>
+
+          {!loading && vistaPedidos==="grid" && (
+            <>
+              {filtrados.length===0 ? (
+                <div style={{textAlign:"center",padding:48,background:G.cardBg,borderRadius:16,border:`1px dashed ${G.divider}`}}>
+                  <p style={{color:G.dark,fontFamily:FONT_DISPLAY,fontSize:24,margin:"0 0 4px"}}>Sin pedidos que mostrar</p>
+                  <p style={{color:G.textSub,fontSize:13,margin:0}}>
+                    {qPedido ? "Prueba con otro término de búsqueda." : `No hay pedidos ${filtro!=="todos"?`en estado "${ESTADOS[filtro]?.label}"`:""}.`}
+                  </p>
+                </div>
+              ) : (
+                <div className="adm-orders-grid">
+                  {filtrados.map(p=>(
+                    <OrderCard key={p.id} pedido={p} onChangeEstado={cambiarEstado} G={G} />
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          {!loading && vistaPedidos==="tablero" && (
+            <div className="adm-kanban">
+              {[
+                { key:"nuevo", titulo:"Nuevos", est:ESTADOS.nuevo },
+                { key:"en_proceso", titulo:"En proceso", est:ESTADOS.en_proceso },
+                { key:"listo", titulo:"Listos", est:ESTADOS.listo },
+              ].map(col => {
+                const itemsCol = pedidos.filter(p => p.estado === col.key && coincidePedido(p));
+                return (
+                  <div key={col.key} style={{
+                    background:G.warmGray,borderRadius:16,padding:12,
+                    border:`1px solid ${G.divider}`,minHeight:220,
+                  }}>
+                    <div style={{
+                      display:"flex",alignItems:"center",justifyContent:"space-between",
+                      padding:"4px 6px 10px",marginBottom:10,borderBottom:`2px solid ${col.est.color}`,
+                    }}>
+                      <span style={{fontWeight:800,fontSize:13,color:G.dark,display:"flex",alignItems:"center"}}>
+                        <EstadoDot color={col.est.color} /> {col.titulo}
+                      </span>
+                      <span style={{
+                        background:col.est.color,color:"#fff",borderRadius:999,
+                        padding:"1px 9px",fontSize:11,fontWeight:800,
+                      }}>{itemsCol.length}</span>
+                    </div>
+                    {itemsCol.length===0 ? (
+                      <p style={{textAlign:"center",color:G.textSub,fontSize:12,padding:"28px 10px"}}>Sin pedidos</p>
+                    ) : (
+                      <div style={{display:"flex",flexDirection:"column",gap:12}}>
+                        {itemsCol.map(p => (
+                          <OrderCard key={p.id} pedido={p} onChangeEstado={cambiarEstado} G={G} abierto />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
-          {filtrados.map(p=>(
-            <OrderCard key={p.id} pedido={p} onChangeEstado={cambiarEstado} G={G} />
-          ))}
         </div>
       )}
     </div>

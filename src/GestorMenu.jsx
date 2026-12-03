@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo } from "react";
 import {
-  onSnapshot, doc, addDoc, updateDoc, deleteDoc, serverTimestamp,
+  onSnapshot, doc, addDoc, setDoc, updateDoc, deleteDoc, serverTimestamp,
 } from "firebase/firestore";
 import { useTenant, useTenantConfig } from "./TenantContext";
+import { EXTRAS_MENU_ITEMS } from "./pedidos";
 
 // ── Esquema de un paquete en /tenants/{tenantId}/paquetes:
 // {
@@ -35,7 +36,7 @@ import { useTenant, useTenantConfig } from "./TenantContext";
 //     No usamos Firebase Storage porque requiere el plan de pago Blaze).
 // }
 
-const CATEGORIAS_SUGERIDAS = ["Botanas","Sushi","Platillos","Entradas","Hamburguesas","Paquetes","Bebidas"];
+const CATEGORIAS_SUGERIDAS = ["Botanas","Sushi","Platillos","Entradas","Hamburguesas","Paquetes","Bebidas","Extras"];
 const ALL_TAGS = ["Picante","Popular","Individual"];
 const TAG_COLORS = { Picante:"#e74c3c", Popular:"#B8892A", Individual:"#2980b9" };
 
@@ -50,6 +51,7 @@ export const GENERIC_DESC_BY_CATEGORY = {
   Hamburguesas: "Carne jugosa y pan suave, armada al momento de tu pedido.",
   Paquetes:     "Combinación pensada para compartir, con lo mejor de la casa.",
   Bebidas:      "Bebida preparada al momento, servida bien fría.",
+  Extras:       "Complemento o aderezo preparado al estilo de la casa.",
 };
 export const GENERIC_DESC_DEFAULT = "Preparado con ingredientes frescos de la casa.";
 
@@ -156,6 +158,28 @@ export default function GestorMenu() {
     const matchQ = !q || p.name?.toLowerCase().includes(q) || p.desc?.toLowerCase().includes(q);
     return matchCat && matchQ;
   });
+
+  const faltantesExtras = useMemo(() => {
+    const nombres = new Set(productos.map(p => String(p.name || "").trim().toLowerCase()));
+    return EXTRAS_MENU_ITEMS.filter(it => !nombres.has(it.name.toLowerCase()));
+  }, [productos]);
+
+  const sincronizarExtras = async () => {
+    try {
+      await Promise.all(faltantesExtras.map(it => {
+        const { id, ...rest } = it;
+        return setDoc(doc(colRef("productos"), id), {
+          ...rest,
+          creadoEn: serverTimestamp(),
+          actualizadoEn: serverTimestamp(),
+        }, { merge: true });
+      }));
+      showToast(`${faltantesExtras.length} extras guardados en el menú`);
+    } catch (e) {
+      console.error(e);
+      showToast("No se pudieron guardar los extras.", false);
+    }
+  };
 
   const showToast = (msg, ok = true) => {
     setToast({ msg, ok });
@@ -283,6 +307,22 @@ export default function GestorMenu() {
 
       {/* ── VISTA PRODUCTOS ── */}
       {vistaTab === "productos" && (<>
+        {!loading && faltantesExtras.length > 0 && (
+          <div style={{
+            display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10,
+            background: "#fffdf3", border: `1px solid ${G.gold}88`, borderRadius: 12, padding: "10px 14px", marginBottom: 14,
+          }}>
+            <span style={{ fontSize: 12.5, color: G.dark }}>
+              Faltan <strong>{faltantesExtras.length}</strong> complementos de $10 por guardar en Firestore (ya están activos en el menú).
+            </span>
+            <button onClick={sincronizarExtras} style={{
+              padding: "6px 14px", borderRadius: 8, border: "none", cursor: "pointer",
+              background: G.gold, color: G.dark, fontWeight: 800, fontSize: 12,
+            }}>
+              Guardar extras ($10) en catálogo
+            </button>
+          </div>
+        )}
         {/* Filtros */}
         <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap", alignItems: "center" }}>
           <input
@@ -626,7 +666,14 @@ function ProductEditor({ producto, categoriasSugeridas, G, onClose, onSave }) {
 
           <div>
             <FieldLabel G={G}>Categoría</FieldLabel>
-            <input id="gm-field-categoria" value={form.categoria} onChange={e => set("categoria", e.target.value)} style={inputStyle(G)}
+            <input id="gm-field-categoria" value={form.categoria} onChange={e => {
+              const v = e.target.value;
+              setForm(prev => ({
+                ...prev,
+                categoria: v,
+                ...( !producto.id && v.trim().toLowerCase() === "sushi" ? { isSushi: true } : {} ),
+              }));
+            }} style={inputStyle(G)}
               placeholder="Ej. Sushi" list="gm-categorias-sugeridas" />
             <datalist id="gm-categorias-sugeridas">
               {categoriasSugeridas.map(c => <option key={c} value={c} />)}

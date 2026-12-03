@@ -1,22 +1,37 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   onSnapshot, doc, setDoc, addDoc, updateDoc, deleteDoc,
   query, orderBy, where, getDocs, serverTimestamp, Timestamp, getDoc,
 } from "firebase/firestore";
 import { db, useTenant, useTenantConfig } from "./TenantContext";
 import { COMIDA_MIN, TIPOS, jornadasDe } from "./asistencia";
+import { FONT_DISPLAY, FONT_BODY } from "./Landing";
 
 // ── Constantes ────────────────────────────────────────────────────────
 const ROLES_DISPONIBLES = ["cajero", "cocinero", "mesero", "repartidor", "limpieza", "jefe"];
-const DIAS_SEMANA = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 const DIAS_ABREV = ["Lu", "Ma", "Mi", "Ju", "Vi", "Sa", "Do"];
 const HORAS_SEMANA_BASE = 48; // 6 días trabajados + día de descanso
 const TARIFA_HORA_EXTRA_BASE = 50; // $50 MXN base por hora extra
 const TOLERANCIA_PUNTUALIDAD_MIN = 5;
 
+const ROL_BADGE = {
+  jefe:       { bg: "#fdf5e4", color: "#8a5a2b" },
+  cajero:     { bg: "#eef4ff", color: "#1d5fa7" },
+  cocinero:   { bg: "#fdecea", color: "#b03a2e" },
+  mesero:     { bg: "#eafaf1", color: "#1e8449" },
+  repartidor: { bg: "#f4ecf7", color: "#6c3483" },
+  limpieza:   { bg: "#f2f3f4", color: "#566573" },
+};
+
 function minutosDeHora(hhmm = "08:00") {
   const [h, m] = String(hhmm).split(":").map(Number);
   return (h || 0) * 60 + (m || 0);
+}
+
+function iniciales(nombre = "") {
+  const p = String(nombre).trim().split(/\s+/).filter(Boolean);
+  if (!p.length) return "?";
+  return (p[0][0] + (p[1]?.[0] || "")).toUpperCase();
 }
 
 // Devuelve el lunes de la semana de la fecha dada
@@ -43,52 +58,96 @@ function semanaKey(lunes) {
 const MXN = (n) => `$${(n || 0).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // ── Componentes compartidos ───────────────────────────────────────────
+function Avatar({ G, nombre, size = 36 }) {
+  return (
+    <div style={{
+      width: size, height: size, borderRadius: "50%", flexShrink: 0,
+      background: G.dark, color: G.goldLight, border: `1.5px solid ${G.gold}`,
+      display: "flex", alignItems: "center", justifyContent: "center",
+      fontFamily: FONT_DISPLAY, fontWeight: 700, fontSize: Math.round(size * 0.44),
+      letterSpacing: .5,
+    }}>
+      {iniciales(nombre)}
+    </div>
+  );
+}
+
+function RolBadge({ rol }) {
+  const s = ROL_BADGE[rol] || { bg: "#f2f3f4", color: "#555" };
+  return (
+    <span style={{
+      display: "inline-block", background: s.bg, color: s.color,
+      borderRadius: 999, padding: "2px 9px", fontSize: 10.5, fontWeight: 800,
+      textTransform: "capitalize", letterSpacing: .3,
+    }}>{rol || "—"}</span>
+  );
+}
+
 function Label({ G, children }) {
   return (
-    <p style={{ color: G.textSub, fontSize: 10, fontWeight: 800, letterSpacing: 1, margin: "0 0 5px", textTransform: "uppercase" }}>
+    <p style={{ color: G.textSub, fontSize: 10.5, fontWeight: 800, letterSpacing: .8, margin: "0 0 6px", textTransform: "uppercase" }}>
       {children}
     </p>
   );
 }
 
-function Input({ G, ...props }) {
+function Input({ G, className = "", ...props }) {
   return (
     <input
       {...props}
+      className={`nom-input ${className}`}
       style={{
-        width: "100%", boxSizing: "border-box", padding: "9px 12px",
-        borderRadius: 8, border: `1.5px solid ${G.divider}`,
-        fontSize: 13, fontFamily: "inherit", background: "#fff",
+        width: "100%", boxSizing: "border-box", padding: "10px 12px",
+        borderRadius: 10, border: `1.5px solid ${G.divider}`,
+        fontSize: 13.5, fontFamily: "inherit", background: "#fff",
         color: G.dark, outline: "none", ...props.style,
       }}
     />
   );
 }
 
-function Card({ G, children, style }) {
+function Card({ G, children, style, className = "", ...props }) {
   return (
-    <div style={{
-      background: G.cardBg, borderRadius: 12, padding: "16px 18px",
-      border: `1px solid ${G.divider}`, ...style,
+    <div {...props} className={`nom-card ${className}`} style={{
+      background: G.cardBg, borderRadius: 16, padding: "18px 20px",
+      border: `1px solid ${G.divider}`, boxShadow: "0 4px 18px rgba(10,10,10,.04)", ...style,
     }}>
       {children}
     </div>
   );
 }
 
-function Btn({ G, variant = "primary", children, style, ...props }) {
+function Btn({ G, variant = "primary", children, style, className = "", ...props }) {
   const base = {
-    padding: "9px 18px", borderRadius: 9, border: "none",
-    fontWeight: 800, fontSize: 13, cursor: "pointer",
-    fontFamily: "inherit", transition: "all .15s",
+    padding: "10px 18px", borderRadius: 10, border: "none",
+    fontWeight: 800, fontSize: 13, cursor: props.disabled ? "not-allowed" : "pointer",
+    fontFamily: "inherit", opacity: props.disabled ? .6 : 1,
   };
   const variants = {
-    primary: { background: G.gold, color: G.dark },
+    primary: { background: `linear-gradient(135deg, ${G.gold}, ${G.goldLight})`, color: G.dark, boxShadow: `0 4px 14px ${G.gold}44` },
     danger:  { background: "#c0392b", color: "#fff" },
-    ghost:   { background: "transparent", border: `1.5px solid ${G.divider}`, color: G.textSub },
-    green:   { background: "#27ae60", color: "#fff" },
+    ghost:   { background: "#fff", border: `1.5px solid ${G.divider}`, color: G.dark },
+    green:   { background: "#27ae60", color: "#fff", boxShadow: "0 4px 14px rgba(39,174,96,.3)" },
   };
-  return <button style={{ ...base, ...variants[variant], ...style }} {...props}>{children}</button>;
+  return <button className={`nom-btn ${className}`} style={{ ...base, ...variants[variant], ...style }} {...props}>{children}</button>;
+}
+
+function KpiBox({ G, label, value, sub, accent }) {
+  return (
+    <div className="nom-kpi" style={{
+      background: G.cardBg, borderRadius: 14, padding: "14px 16px",
+      border: `1px solid ${G.divider}`, borderTop: `3px solid ${accent || G.gold}`,
+      boxShadow: "0 4px 14px rgba(10,10,10,.04)",
+    }}>
+      <p style={{ margin: 0, fontSize: 10.5, fontWeight: 800, color: G.textSub, letterSpacing: .7, textTransform: "uppercase" }}>
+        {label}
+      </p>
+      <p style={{ margin: "5px 0 2px", fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 700, color: G.dark, lineHeight: 1.05 }}>
+        {value}
+      </p>
+      {sub && <p style={{ margin: 0, fontSize: 11.5, color: G.textSub }}>{sub}</p>}
+    </div>
+  );
 }
 
 // ── Vista principal ───────────────────────────────────────────────────
@@ -113,45 +172,103 @@ export default function NominaPanel() {
   }, [tenantId]); // eslint-disable-line
 
   const SUB_TABS = [
-    { key: "empleados",  label: "Empleados" },
+    { key: "empleados",  label: "Empleados",  badge: empleados.length },
     { key: "asistencia", label: "Asistencia" },
     { key: "adelantos",  label: "Adelantos" },
     { key: "nomina",     label: "Nómina" },
   ];
 
-  if (loading) return <p style={{ padding: 40, color: G.textSub, textAlign: "center" }}>Cargando módulo de nómina…</p>;
+  const nominaBaseSemanal = useMemo(
+    () => empleados.reduce((s, e) => s + (Number(e.sueldoBase) || 0), 0),
+    [empleados]
+  );
+
+  const nomCss = `
+    .nom-root { font-family:${FONT_BODY}; color:${G.dark}; padding:20px 18px 80px; max-width:1220px; margin:0 auto; }
+    .nom-fade { animation:nomFade .28s cubic-bezier(.2,.7,.2,1) both; }
+    .nom-btn { transition:transform .18s, filter .18s, box-shadow .18s; }
+    .nom-btn:hover:not(:disabled) { transform:translateY(-1px); filter:brightness(1.04); }
+    .nom-btn:active:not(:disabled) { transform:scale(.97); }
+    .nom-input { transition:border-color .2s, box-shadow .2s; }
+    .nom-input:focus { border-color:${G.gold} !important; box-shadow:0 0 0 3px ${G.gold}2e !important; }
+    .nom-emp-card { transition:transform .22s, border-color .22s, box-shadow .22s; }
+    .nom-emp-card:hover { transform:translateY(-2px); border-color:${G.gold} !important; box-shadow:0 10px 26px rgba(10,10,10,.08) !important; }
+    .nom-kpi { transition:transform .2s, box-shadow .2s; }
+    .nom-kpi:hover { transform:translateY(-2px); box-shadow:0 10px 24px rgba(10,10,10,.08); }
+    .nom-row { transition:background .15s; }
+    .nom-row:hover { background:#faf6ee !important; }
+    .nom-grid-2 { display:grid; grid-template-columns:1fr 1.4fr; gap:18px; align-items:start; }
+    .nom-grid-adel { display:grid; grid-template-columns:1fr 1.55fr; gap:18px; align-items:start; }
+    @keyframes nomFade { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:none} }
+    @media (max-width:860px) {
+      .nom-grid-2, .nom-grid-adel { grid-template-columns:1fr; }
+    }
+  `;
+
+  if (loading) return <p style={{ padding: 48, color: G.textSub, textAlign: "center", fontFamily: FONT_BODY }}>Cargando módulo de nómina…</p>;
 
   return (
-    <div style={{ padding: "20px 22px 80px", maxWidth: 1100, margin: "0 auto" }}>
-      <div style={{ marginBottom: 18 }}>
-        <h2 style={{ color: G.dark, fontFamily: "Georgia,serif", margin: "0 0 2px", fontSize: 22 }}>
-          Gestión de Personal y Nómina
-        </h2>
-        <p style={{ color: G.textSub, fontSize: 12, margin: 0 }}>
-          Empleados activos: {empleados.length}
-        </p>
-      </div>
+    <div className="nom-root">
+      <style>{nomCss}</style>
 
-      {/* Sub-tabs */}
+      {/* Encabezado ejecutivo + sub-navegación */}
       <div style={{
-        display: "flex", gap: 4, marginBottom: 22,
-        background: "#ffffff0a", borderRadius: 10, padding: 4,
-        border: `1px solid ${G.divider}`, width: "fit-content",
+        background: G.dark, borderRadius: 18, padding: "18px 20px", marginBottom: 20,
+        borderBottom: `3px solid ${G.gold}`, position: "relative", overflow: "hidden",
+        boxShadow: "0 12px 30px rgba(10,10,10,.16)",
       }}>
-        {SUB_TABS.map(t => (
-          <button key={t.key} onClick={() => setSubTab(t.key)} style={{
-            padding: "7px 16px", borderRadius: 8, border: "none", cursor: "pointer",
-            fontSize: 12, fontWeight: 700, transition: "all .18s",
-            background: subTab === t.key ? G.gold : "transparent",
-            color: subTab === t.key ? G.dark : G.textSub,
-          }}>{t.label}</button>
-        ))}
+        <div style={{
+          position: "absolute", width: 240, height: 240, borderRadius: "50%",
+          background: "rgba(226,188,126,.14)", filter: "blur(55px)", top: -110, right: -50, pointerEvents: "none",
+        }} />
+
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 14, position: "relative" }}>
+          <div>
+            <h2 style={{ color: G.goldLight, fontFamily: FONT_DISPLAY, margin: 0, fontSize: 30, fontWeight: 700, lineHeight: 1.05 }}>
+              Personal y Nómina
+            </h2>
+            <p style={{ color: "#c4baa5", fontSize: 12.5, margin: "4px 0 0" }}>
+              {empleados.length} {empleados.length === 1 ? "empleado activo" : "empleados activos"} · Base semanal {MXN(nominaBaseSemanal)}
+            </p>
+          </div>
+
+          {/* Sub-tabs */}
+          <div style={{
+            display: "flex", gap: 4, flexWrap: "wrap",
+            background: "rgba(255,255,255,.08)", borderRadius: 12, padding: 4,
+            border: "1px solid rgba(255,255,255,.14)",
+          }}>
+            {SUB_TABS.map(t => {
+              const on = subTab === t.key;
+              return (
+                <button key={t.key} onClick={() => setSubTab(t.key)} style={{
+                  padding: "8px 16px", borderRadius: 9, border: "none", cursor: "pointer",
+                  fontSize: 12.5, fontWeight: 700, fontFamily: "inherit", transition: "all .18s",
+                  background: on ? G.gold : "transparent",
+                  color: on ? G.dark : "#ece8df",
+                  display: "inline-flex", alignItems: "center", gap: 6,
+                }}>
+                  {t.label}
+                  {t.badge != null && (
+                    <span style={{
+                      background: on ? "rgba(10,10,10,.14)" : "rgba(255,255,255,.14)",
+                      color: on ? G.dark : G.goldLight,
+                      borderRadius: 999, padding: "1px 7px", fontSize: 10.5, fontWeight: 800,
+                    }}>{t.badge}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
-      {subTab === "empleados"  && <TabEmpleados G={G} colRef={colRef} tenantId={tenantId} empleados={empleados} />}
-      {subTab === "asistencia" && <TabAsistencia G={G} colRef={colRef} tenantId={tenantId} empleados={empleados} />}
-      {subTab === "adelantos"  && <TabAdelantos G={G} colRef={colRef} tenantId={tenantId} empleados={empleados} />}
-      {subTab === "nomina"     && <TabNomina G={G} colRef={colRef} tenantId={tenantId} empleados={empleados} />}
+      <div key={subTab} className="nom-fade">
+        {subTab === "empleados"  && <TabEmpleados G={G} colRef={colRef} tenantId={tenantId} empleados={empleados} />}
+        {subTab === "asistencia" && <TabAsistencia G={G} colRef={colRef} tenantId={tenantId} empleados={empleados} />}
+        {subTab === "adelantos"  && <TabAdelantos G={G} colRef={colRef} tenantId={tenantId} empleados={empleados} />}
+        {subTab === "nomina"     && <TabNomina G={G} colRef={colRef} tenantId={tenantId} empleados={empleados} />}
+      </div>
     </div>
   );
 }
@@ -162,67 +279,132 @@ export default function NominaPanel() {
 function TabEmpleados({ G, colRef, tenantId, empleados }) {
   const [selected, setSelected] = useState(null);
   const [showForm, setShowForm] = useState(false);
+  const [busqueda, setBusqueda] = useState("");
+  const [rolFiltro, setRolFiltro] = useState("todos");
+
+  const filtrados = empleados.filter(e => {
+    const matchRol = rolFiltro === "todos" || e.rol === rolFiltro;
+    const q = busqueda.trim().toLowerCase();
+    const matchQ = !q || (e.nombre || "").toLowerCase().includes(q) || (e.rol || "").toLowerCase().includes(q);
+    return matchRol && matchQ;
+  });
+
+  const mostrarPanel = Boolean(selected || showForm);
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: selected ? "1fr 1.4fr" : "1fr", gap: 16 }}>
+    <div className={mostrarPanel ? "nom-grid-2" : ""}>
       {/* Lista */}
       <div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-          <span style={{ color: G.dark, fontWeight: 800, fontSize: 15 }}>Directorio</span>
-          <Btn G={G} onClick={() => { setSelected(null); setShowForm(true); }}>+ Nuevo empleado</Btn>
-        </div>
-        {showForm && !selected && (
-          <EmpleadoForm G={G} colRef={colRef} tenantId={tenantId} empleados={empleados} onDone={() => setShowForm(false)} />
-        )}
+        <Card G={G} style={{ padding: "14px 16px", marginBottom: 14 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+            <Input
+              G={G}
+              value={busqueda}
+              onChange={e => setBusqueda(e.target.value)}
+              placeholder="Buscar empleado por nombre o puesto…"
+              style={{ flex: "1 1 200px", width: "auto", background: G.offWhite }}
+            />
+            <Btn G={G} onClick={() => { setSelected(null); setShowForm(true); }}>+ Nuevo empleado</Btn>
+          </div>
+
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {["todos", ...ROLES_DISPONIBLES].map(r => (
+              <button key={r} onClick={() => setRolFiltro(r)} style={{
+                padding: "5px 12px", borderRadius: 999, cursor: "pointer", fontSize: 11.5, fontWeight: 700,
+                textTransform: "capitalize", transition: "all .15s", fontFamily: "inherit",
+                border: `1.5px solid ${rolFiltro === r ? G.gold : G.divider}`,
+                background: rolFiltro === r ? G.gold : "#fff",
+                color: rolFiltro === r ? G.dark : G.textSub,
+              }}>{r}</button>
+            ))}
+          </div>
+        </Card>
+
         {empleados.length === 0 && !showForm && (
-          <Card G={G} style={{ textAlign: "center", padding: 40 }}>
-            <p style={{ color: G.textSub }}>No hay empleados registrados todavía.</p>
+          <Card G={G} style={{ textAlign: "center", padding: 48 }}>
+            <p style={{ color: G.dark, fontFamily: FONT_DISPLAY, fontSize: 24, margin: "0 0 6px" }}>Sin empleados todavía</p>
+            <p style={{ color: G.textSub, fontSize: 13, margin: 0 }}>Agrega a tu equipo para llevar asistencia, adelantos y nómina.</p>
           </Card>
         )}
-        {empleados.map(e => (
-          <Card G={G} key={e.id} style={{
-            marginBottom: 8, cursor: "pointer",
-            border: `1px solid ${selected?.id === e.id ? G.gold : G.divider}`,
-            background: selected?.id === e.id ? `${G.gold}10` : G.cardBg,
-          }} onClick={() => { setSelected(e); setShowForm(false); }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-              <div>
-                <p style={{ margin: 0, fontWeight: 800, color: G.dark, fontSize: 14 }}>{e.nombre}</p>
-                <p style={{ margin: "3px 0 0", color: G.textSub, fontSize: 12 }}>
-                  {e.rol || "—"} · PIN: ••••
-                </p>
-              </div>
-              <div style={{ textAlign: "right" }}>
-                <p style={{ margin: 0, color: G.gold, fontWeight: 900, fontSize: 15, fontFamily: "Georgia,serif" }}>
-                  {MXN(e.sueldoBase || 0)}
-                </p>
-                <p style={{ margin: "2px 0 0", color: G.textSub, fontSize: 10 }}>sueldo base / semana</p>
-              </div>
-            </div>
-            {e.diasDescanso?.length > 0 && (
-              <p style={{ margin: "6px 0 0", color: G.textSub, fontSize: 11 }}>
-                Descanso: {(e.diasDescanso || []).map(d => DIAS_ABREV[d]).join(", ")}
-              </p>
-            )}
+
+        {empleados.length > 0 && filtrados.length === 0 && (
+          <Card G={G} style={{ textAlign: "center", padding: 34 }}>
+            <p style={{ color: G.textSub, margin: 0 }}>No hay empleados que coincidan con tu filtro.</p>
           </Card>
-        ))}
+        )}
+
+        <div style={{
+          display: "grid",
+          gridTemplateColumns: mostrarPanel ? "1fr" : "repeat(auto-fill, minmax(min(320px, 100%), 1fr))",
+          gap: 10,
+        }}>
+          {filtrados.map(e => {
+            const bonPun = e.bonoPuntualidad ?? e.bonoAsistencia ?? 0;
+            const bonPro = e.bonoProduccion ?? e.bonoProductividad ?? 0;
+            const isSel = selected?.id === e.id;
+            return (
+              <Card G={G} key={e.id} className="nom-emp-card" style={{
+                padding: "15px 17px", cursor: "pointer",
+                border: `1.5px solid ${isSel ? G.gold : G.divider}`,
+                background: isSel ? "#fffdf6" : G.cardBg,
+              }} onClick={() => { setSelected(e); setShowForm(false); }}>
+                <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+                  <Avatar G={G} nombre={e.nombre} size={42} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <p style={{ margin: 0, fontWeight: 800, color: G.dark, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {e.nombre}
+                    </p>
+                    <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 4 }}>
+                      <RolBadge rol={e.rol} />
+                      <span style={{ fontSize: 11, color: G.textSub }}>
+                        {e.horaEntrada || "08:00"} – {e.horaSalida || "17:00"}
+                      </span>
+                    </div>
+                  </div>
+                  <div style={{ textAlign: "right", flexShrink: 0 }}>
+                    <p style={{ margin: 0, color: G.goldBg, fontWeight: 700, fontSize: 22, fontFamily: FONT_DISPLAY, lineHeight: 1 }}>
+                      {MXN(e.sueldoBase || 0)}
+                    </p>
+                    <p style={{ margin: "3px 0 0", color: G.textSub, fontSize: 10 }}>base / semana</p>
+                  </div>
+                </div>
+
+                <div style={{
+                  display: "flex", gap: 6, flexWrap: "wrap", marginTop: 12, paddingTop: 10,
+                  borderTop: `1px solid ${G.divider}88`, alignItems: "center",
+                }}>
+                  {e.diasDescanso?.length > 0 && (
+                    <span style={{ background: G.warmGray, color: G.dark, borderRadius: 7, padding: "2px 8px", fontSize: 11, fontWeight: 700 }}>
+                      Descanso: {(e.diasDescanso || []).map(d => DIAS_ABREV[d]).join(", ")}
+                    </span>
+                  )}
+                  {bonPun > 0 && (
+                    <span style={{ background: "#eafaf1", color: "#1e8449", borderRadius: 7, padding: "2px 8px", fontSize: 11, fontWeight: 700 }}>
+                      Puntualidad {MXN(bonPun)}
+                    </span>
+                  )}
+                  {bonPro > 0 && (
+                    <span style={{ background: "#eef4ff", color: "#1d5fa7", borderRadius: 7, padding: "2px 8px", fontSize: 11, fontWeight: 700 }}>
+                      Producción {MXN(bonPro)}
+                    </span>
+                  )}
+                  <span style={{ marginLeft: "auto", color: G.textSub, fontSize: 11, fontWeight: 700 }}>Editar →</span>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Detalle / edición */}
-      {selected && (
+      {/* Panel lateral crear / editar */}
+      {mostrarPanel && (
         <div>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-            <span style={{ color: G.dark, fontWeight: 800, fontSize: 15 }}>Editar empleado</span>
-            <button onClick={() => setSelected(null)} style={{
-              background: "none", border: "none", color: G.textSub, cursor: "pointer", fontSize: 18,
-            }}>✕</button>
-          </div>
           <EmpleadoForm
             G={G} colRef={colRef} tenantId={tenantId}
-            key={selected.id}
+            key={selected?.id || "nuevo"}
             empleado={selected}
             empleados={empleados}
-            onDone={() => setSelected(null)}
+            onDone={() => { setSelected(null); setShowForm(false); }}
           />
         </div>
       )}
@@ -231,18 +413,18 @@ function TabEmpleados({ G, colRef, tenantId, empleados }) {
 }
 
 function EmpleadoForm({ G, colRef, tenantId, empleado, empleados, onDone }) {
-  const [nombre, setNombre]       = useState(empleado?.nombre || "");
-  const [pin, setPin]             = useState(empleado?.pin || "");
-  const [showPin, setShowPin]     = useState(false);
-  const [rol, setRol]             = useState(empleado?.rol || "cajero");
-  const [sueldoBase, setSueldo]   = useState(String(empleado?.sueldoBase || ""));
-  const [horaEntrada, setHE]      = useState(empleado?.horaEntrada || "08:00");
-  const [horaSalida, setHS]       = useState(empleado?.horaSalida || "17:00");
-  const [diasDescanso, setDD]     = useState(empleado?.diasDescanso || [6]); // default: domingo
+  const [nombre, setNombre]         = useState(empleado?.nombre || "");
+  const [pin, setPin]               = useState(empleado?.pin || "");
+  const [showPin, setShowPin]       = useState(false);
+  const [rol, setRol]               = useState(empleado?.rol || "cajero");
+  const [sueldoBase, setSueldo]     = useState(String(empleado?.sueldoBase || ""));
+  const [horaEntrada, setHE]        = useState(empleado?.horaEntrada || "08:00");
+  const [horaSalida, setHS]         = useState(empleado?.horaSalida || "17:00");
+  const [diasDescanso, setDD]       = useState(empleado?.diasDescanso || [6]);
   const [bonoPuntualidad, setBonPun] = useState(String(empleado?.bonoPuntualidad ?? empleado?.bonoAsistencia ?? ""));
   const [bonoProduccion, setBonPro]   = useState(String(empleado?.bonoProduccion ?? empleado?.bonoProductividad ?? ""));
-  const [saving, setSaving]       = useState(false);
-  const [deleting, setDeleting]   = useState(false);
+  const [saving, setSaving]         = useState(false);
+  const [deleting, setDeleting]     = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
 
   const toggleDescanso = (idx) => {
@@ -291,16 +473,36 @@ function EmpleadoForm({ G, colRef, tenantId, empleado, empleados, onDone }) {
   };
 
   return (
-    <Card G={G}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+    <Card G={G} style={{ padding: 0, overflow: "hidden", border: `1.5px solid ${G.gold}88` }}>
+      <div style={{
+        background: G.dark, padding: "14px 18px", borderBottom: `2px solid ${G.gold}`,
+        display: "flex", alignItems: "center", justifyContent: "space-between",
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          {empleado && <Avatar G={G} nombre={empleado.nombre} size={34} />}
+          <div>
+            <p style={{ margin: 0, color: G.goldLight, fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 700, lineHeight: 1 }}>
+              {empleado ? "Editar empleado" : "Nuevo empleado"}
+            </p>
+            <p style={{ margin: "3px 0 0", color: "#c4baa5", fontSize: 11 }}>
+              Configura puesto, horario, descanso y bonos semanales
+            </p>
+          </div>
+        </div>
+        <button onClick={onDone} aria-label="Cerrar" style={{
+          background: "rgba(255,255,255,.1)", border: "none", color: "#ece8df",
+          width: 30, height: 30, borderRadius: "50%", cursor: "pointer", fontSize: 14,
+        }}>✕</button>
+      </div>
 
+      <div style={{ padding: 18, display: "flex", flexDirection: "column", gap: 16 }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <div>
             <Label G={G}>Nombre completo</Label>
             <Input G={G} value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Nombre del empleado" />
           </div>
           <div>
-            <Label G={G}>PIN (4 dígitos)</Label>
+            <Label G={G}>PIN checador (4 dígitos)</Label>
             <div style={{ position: "relative" }}>
               <Input
                 G={G}
@@ -310,17 +512,16 @@ function EmpleadoForm({ G, colRef, tenantId, empleado, empleados, onDone }) {
                 placeholder="••••"
                 maxLength={4}
                 inputMode="numeric"
-                style={{ paddingRight: 64 }}
+                style={{ paddingRight: 66 }}
               />
               <button
                 type="button"
                 onClick={() => setShowPin(p => !p)}
                 style={{
                   position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)",
-                  background: "none", border: "none", cursor: "pointer",
-                  color: G.textSub, fontSize: 15, lineHeight: 1, padding: 0,
+                  background: G.warmGray, border: "none", borderRadius: 6, cursor: "pointer",
+                  color: G.dark, fontSize: 11, fontWeight: 700, padding: "4px 8px",
                 }}
-                title={showPin ? "Ocultar PIN" : "Mostrar PIN"}
               >
                 {showPin ? "Ocultar" : "Ver"}
               </button>
@@ -330,79 +531,85 @@ function EmpleadoForm({ G, colRef, tenantId, empleado, empleados, onDone }) {
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <div>
-            <Label G={G}>Rol</Label>
-            <select value={rol} onChange={e => setRol(e.target.value)} style={{
-              width: "100%", padding: "9px 12px", borderRadius: 8,
-              border: `1.5px solid ${G.divider}`, fontSize: 13, background: "#fff",
-              color: G.dark, fontFamily: "inherit",
+            <Label G={G}>Puesto / Rol</Label>
+            <select value={rol} onChange={e => setRol(e.target.value)} className="nom-input" style={{
+              width: "100%", padding: "10px 12px", borderRadius: 10,
+              border: `1.5px solid ${G.divider}`, fontSize: 13.5, background: "#fff",
+              color: G.dark, fontFamily: "inherit", outline: "none", textTransform: "capitalize",
             }}>
               {ROLES_DISPONIBLES.map(r => <option key={r} value={r}>{r}</option>)}
             </select>
           </div>
           <div>
-            <Label G={G}>Sueldo base / semana ($)</Label>
+            <Label G={G}>Salario base / semana ($)</Label>
             <Input G={G} type="number" min="0" value={sueldoBase} onChange={e => setSueldo(e.target.value)} placeholder="Ej. 1500" />
           </div>
         </div>
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-          <div>
-            <Label G={G}>Hora entrada</Label>
-            <Input G={G} type="time" value={horaEntrada} onChange={e => setHE(e.target.value)} />
+        <div style={{ background: G.offWhite, borderRadius: 12, padding: 14, border: `1px solid ${G.divider}` }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
+            <div>
+              <Label G={G}>Hora entrada</Label>
+              <Input G={G} type="time" value={horaEntrada} onChange={e => setHE(e.target.value)} />
+            </div>
+            <div>
+              <Label G={G}>Hora salida</Label>
+              <Input G={G} type="time" value={horaSalida} onChange={e => setHS(e.target.value)} />
+            </div>
           </div>
           <div>
-            <Label G={G}>Hora salida</Label>
-            <Input G={G} type="time" value={horaSalida} onChange={e => setHS(e.target.value)} />
+            <Label G={G}>Día(s) de descanso</Label>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+              {DIAS_ABREV.map((d, i) => {
+                const on = diasDescanso.includes(i);
+                return (
+                  <button type="button" key={i} onClick={() => toggleDescanso(i)} style={{
+                    padding: "6px 12px", borderRadius: 999, cursor: "pointer", fontSize: 12, fontWeight: 700,
+                    border: `1.5px solid ${on ? G.gold : G.divider}`,
+                    background: on ? G.gold : "#fff",
+                    color: on ? G.dark : G.textSub, transition: "all .15s",
+                  }}>{d}</button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        <div>
-          <Label G={G}>Día(s) de descanso</Label>
-          <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 4 }}>
-            {DIAS_ABREV.map((d, i) => (
-              <button key={i} onClick={() => toggleDescanso(i)} style={{
-                padding: "5px 10px", borderRadius: 20, cursor: "pointer", fontSize: 12, fontWeight: 700,
-                border: `1.5px solid ${diasDescanso.includes(i) ? G.gold : G.divider}`,
-                background: diasDescanso.includes(i) ? G.gold : "transparent",
-                color: diasDescanso.includes(i) ? G.dark : G.textSub,
-              }}>{d}</button>
-            ))}
-          </div>
-        </div>
-
-        <div style={{ borderTop: `1px solid ${G.divider}`, paddingTop: 14 }}>
-          <p style={{ color: G.dark, fontWeight: 800, fontSize: 12, margin: "0 0 10px" }}>
-            Bonos automáticos (se proponen en cierre de semana)
+        <div style={{ background: "#fffdf5", borderRadius: 12, padding: 14, border: `1px solid ${G.gold}66` }}>
+          <p style={{ color: G.dark, fontWeight: 800, fontSize: 12.5, margin: "0 0 10px" }}>
+            Bonos semanales (se suman en nómina)
           </p>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
             <div>
               <Label G={G}>Bono de puntualidad ($)</Label>
               <Input G={G} type="number" min="0" value={bonoPuntualidad} onChange={e => setBonPun(e.target.value)} placeholder="Ej. 200" />
-              <p style={{ color: G.textSub, fontSize: 10, margin: "4px 0 0" }}>Se sugiere automáticamente si no tuvo faltas ni retardos en la semana.</p>
+              <p style={{ color: G.textSub, fontSize: 10.5, margin: "5px 0 0" }}>Se sugiere si no tuvo faltas ni retardos.</p>
             </div>
             <div>
               <Label G={G}>Bono de producción ($)</Label>
               <Input G={G} type="number" min="0" value={bonoProduccion} onChange={e => setBonPro(e.target.value)} placeholder="Ej. 150" />
-              <p style={{ color: G.textSub, fontSize: 10, margin: "4px 0 0" }}>Se aprueba manualmente en el cierre semanal.</p>
+              <p style={{ color: G.textSub, fontSize: 10.5, margin: "5px 0 0" }}>Se aprueba manualmente en cierre.</p>
             </div>
           </div>
         </div>
 
-        <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", paddingTop: 4 }}>
           {empleado?.id && (
             confirmDel ? (
               <>
                 <Btn G={G} variant="danger" onClick={eliminar} disabled={deleting}>
-                  {deleting ? "Eliminando…" : "Confirmar eliminación"}
+                  {deleting ? "Eliminando…" : "Confirmar baja"}
                 </Btn>
                 <Btn G={G} variant="ghost" onClick={() => setConfirmDel(false)}>Cancelar</Btn>
               </>
             ) : (
-              <Btn G={G} variant="ghost" onClick={() => setConfirmDel(true)}>Eliminar</Btn>
+              <Btn G={G} variant="ghost" onClick={() => setConfirmDel(true)} style={{ color: "#c0392b", borderColor: "#e74c3c55" }}>
+                Eliminar
+              </Btn>
             )
           )}
           <Btn G={G} variant="ghost" onClick={onDone} style={{ marginLeft: "auto" }}>Cancelar</Btn>
-          <Btn G={G} onClick={guardar} disabled={saving}>{saving ? "Guardando…" : "Guardar"}</Btn>
+          <Btn G={G} onClick={guardar} disabled={saving}>{saving ? "Guardando…" : "Guardar empleado"}</Btn>
         </div>
       </div>
     </Card>
@@ -417,7 +624,6 @@ function TabAsistencia({ G, colRef, tenantId, empleados }) {
   const [registros, setRegistros] = useState([]);
   const [loadingR, setLoadingR] = useState(true);
   const [registrando, setRegistrando] = useState({});
-  // Edición de hora: { id, campo: "hora", valor: "HH:MM" }
   const [editando, setEditando] = useState(null);
 
   const iniciarEdicion = (reg) => {
@@ -460,7 +666,6 @@ function TabAsistencia({ G, colRef, tenantId, empleados }) {
     return unsub;
   }, [sKey, tenantId]); // eslint-disable-line
 
-  // Jornadas y faltas por empleado y día (0-6 = Lu-Do)
   const pivot = useMemo(() => {
     const p = {};
     const diaDe = (d) => (d.getDay() + 6) % 7;
@@ -475,6 +680,20 @@ function TabAsistencia({ G, colRef, tenantId, empleados }) {
     return p;
   }, [registros, empleados, sKey]); // eslint-disable-line
 
+  const resumenSemana = useMemo(() => {
+    let jornadasCount = 0, faltasCount = 0, excesosComida = 0;
+    Object.values(pivot).forEach(dias => {
+      Object.values(dias).forEach(cell => {
+        if (cell.jornada) {
+          jornadasCount += 1;
+          if (cell.jornada.excesoComidaMin > 0) excesosComida += 1;
+        }
+        if (cell.falta) faltasCount += 1;
+      });
+    });
+    return { jornadasCount, faltasCount, excesosComida };
+  }, [pivot]);
+
   const navSemana = (delta) => {
     const s = new Date(semana);
     s.setDate(s.getDate() + delta * 7);
@@ -488,7 +707,7 @@ function TabAsistencia({ G, colRef, tenantId, empleados }) {
       await addDoc(colRef("asistencia"), {
         empleadoId: empleado.id,
         empleadoNombre: empleado.nombre,
-        tipo, // "entrada" | "salida" | "falta"
+        tipo,
         creadoEn: serverTimestamp(),
         semanaKey: sKey,
       });
@@ -504,64 +723,85 @@ function TabAsistencia({ G, colRef, tenantId, empleados }) {
   const hoyIdx = (() => { const d = new Date().getDay(); return d === 0 ? 6 : d - 1; })();
   const esEstaSemana = semanaKey(lunesDe()) === sKey;
 
+  const CHIP_TIPO = {
+    entrada:       { tag: "Ent", bg: "#eafaf1", color: "#1e8449" },
+    comida_inicio: { tag: "Com", bg: "#fff8e8", color: "#9a5b07" },
+    comida_fin:    { tag: "Reg", bg: "#eef4ff", color: "#1d5fa7" },
+    salida:        { tag: "Sal", bg: "#f4ecf7", color: "#6c3483" },
+  };
+
   return (
     <div>
-      <p style={{ color: G.textSub, fontSize: 12, margin: "0 0 12px" }}>
-        El personal marca desde el botón Checador del punto de venta. Comida: {COMIDA_MIN} minutos.
-        Toca una hora para corregirla o borrarla.
-      </p>
-      {/* Navegación de semana */}
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 18 }}>
-        <Btn G={G} variant="ghost" onClick={() => navSemana(-1)}>← Semana anterior</Btn>
-        <div style={{ textAlign: "center" }}>
-          <p style={{ margin: 0, fontWeight: 800, color: G.dark, fontSize: 14 }}>
-            {fmt(lunes)} — {fmt(domingo)}
-          </p>
-          {esEstaSemana && (
-            <span style={{ background: G.gold, color: G.dark, borderRadius: 8, padding: "1px 8px", fontSize: 10, fontWeight: 800 }}>
-              SEMANA ACTUAL
-            </span>
-          )}
+      {/* Barra semana + KPIs */}
+      <Card G={G} style={{
+        marginBottom: 16, padding: "14px 18px",
+        display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12,
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <Btn G={G} variant="ghost" onClick={() => navSemana(-1)}>← Anterior</Btn>
+          <div style={{ textAlign: "center", padding: "0 6px" }}>
+            <p style={{ margin: 0, fontWeight: 800, color: G.dark, fontSize: 15 }}>
+              {fmt(lunes)} — {fmt(domingo)}
+            </p>
+            {esEstaSemana && (
+              <span style={{ background: G.gold, color: G.dark, borderRadius: 999, padding: "1px 9px", fontSize: 10, fontWeight: 800 }}>
+                SEMANA ACTUAL
+              </span>
+            )}
+          </div>
+          <Btn G={G} variant="ghost" onClick={() => navSemana(1)}>Siguiente →</Btn>
+          {!esEstaSemana && <Btn G={G} onClick={() => setSemana(lunesDe())}>Hoy</Btn>}
         </div>
-        <Btn G={G} variant="ghost" onClick={() => navSemana(1)}>Semana siguiente →</Btn>
-        {!esEstaSemana && (
-          <Btn G={G} onClick={() => setSemana(lunesDe())}>Hoy</Btn>
-        )}
+
+        <p style={{ color: G.textSub, fontSize: 12, margin: 0 }}>
+          Comida permitida: <strong>{COMIDA_MIN} min</strong> · Toca cualquier horario para editar o borrar
+        </p>
+      </Card>
+
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12, marginBottom: 16 }}>
+        <KpiBox G={G} label="Jornadas registradas" value={resumenSemana.jornadasCount} accent="#27ae60" sub="Turnos en la semana" />
+        <KpiBox G={G} label="Faltas marcadas" value={resumenSemana.faltasCount} accent="#c0392b" sub="Inasistencias registradas" />
+        <KpiBox G={G} label="Excesos de comida" value={resumenSemana.excesosComida} accent="#f39c12" sub={`Más de ${COMIDA_MIN} min`} />
       </div>
 
       {loadingR && <p style={{ color: G.textSub, textAlign: "center", padding: 30 }}>Cargando registros…</p>}
 
-      {!loadingR && (
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, minWidth: 780 }}>
+      {!loadingR && empleados.length > 0 && (
+        <Card G={G} style={{ padding: 0, overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, minWidth: 840 }}>
             <thead>
               <tr style={{ background: G.warmGray }}>
-                <th style={{ padding: "10px 14px", textAlign: "left", color: G.textSub, fontWeight: 800, fontSize: 11, width: 160 }}>
+                <th style={{ padding: "12px 14px", textAlign: "left", color: G.textSub, fontWeight: 800, fontSize: 11, letterSpacing: .5, width: 190 }}>
                   EMPLEADO
                 </th>
                 {DIAS_ABREV.map((d, i) => (
                   <th key={i} style={{
                     padding: "10px 8px", textAlign: "center",
-                    color: i === hoyIdx && esEstaSemana ? G.gold : G.textSub,
-                    fontWeight: i === hoyIdx && esEstaSemana ? 900 : 800, fontSize: 11,
-                    background: i === hoyIdx && esEstaSemana ? `${G.gold}18` : "transparent",
+                    color: i === hoyIdx && esEstaSemana ? G.goldBg : G.textSub,
+                    fontWeight: 800, fontSize: 11,
+                    background: i === hoyIdx && esEstaSemana ? `${G.gold}22` : "transparent",
                   }}>
                     {d}
                     <br />
-                    <span style={{ fontWeight: 400, fontSize: 10 }}>
+                    <span style={{ fontWeight: 500, fontSize: 10.5 }}>
                       {(() => { const x = new Date(lunes); x.setDate(x.getDate() + i); return x.getDate(); })()}
                     </span>
                   </th>
                 ))}
-                {esEstaSemana && <th style={{ padding: "10px 8px", color: G.textSub, fontSize: 11, fontWeight: 800 }}>REGISTRAR HOY</th>}
+                {esEstaSemana && <th style={{ padding: "10px 12px", color: G.textSub, fontSize: 11, fontWeight: 800 }}>MARCAR HOY</th>}
               </tr>
             </thead>
             <tbody>
               {empleados.map((emp, ei) => (
-                <tr key={emp.id} style={{ borderTop: `1px solid ${G.divider}`, background: ei % 2 === 0 ? "#fff" : G.offWhite }}>
-                  <td style={{ padding: "10px 14px" }}>
-                    <p style={{ margin: 0, fontWeight: 700, color: G.dark, fontSize: 13 }}>{emp.nombre}</p>
-                    <p style={{ margin: "2px 0 0", color: G.textSub, fontSize: 11 }}>{emp.rol}</p>
+                <tr key={emp.id} className="nom-row" style={{ borderTop: `1px solid ${G.divider}`, background: ei % 2 === 0 ? "#fff" : "#fcfaf6" }}>
+                  <td style={{ padding: "12px 14px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                      <Avatar G={G} nombre={emp.nombre} size={32} />
+                      <div>
+                        <p style={{ margin: 0, fontWeight: 700, color: G.dark, fontSize: 13.5 }}>{emp.nombre}</p>
+                        <RolBadge rol={emp.rol} />
+                      </div>
+                    </div>
                   </td>
                   {[0, 1, 2, 3, 4, 5, 6].map(dIdx => {
                     const { jornada: j, falta } = pivot[emp.id]?.[dIdx] || {};
@@ -571,79 +811,83 @@ function TabAsistencia({ G, colRef, tenantId, empleados }) {
                       ["comida_fin", j.comidaFin], ["salida", j.salida]].filter(x => x[1]) : [];
 
                     return (
-                      <td key={dIdx} style={{ padding: "8px 4px", textAlign: "center", verticalAlign: "top",
-                        background: esHoy ? `${G.gold}12` : "transparent" }}>
+                      <td key={dIdx} style={{ padding: "10px 5px", textAlign: "center", verticalAlign: "top",
+                        background: esHoy ? `${G.gold}10` : "transparent" }}>
                         {falta && (
-                          <div>
-                            <span style={{ background: "#fdecea", color: "#c0392b", borderRadius: 8, padding: "2px 8px", fontSize: 11, fontWeight: 800 }}>
+                          <div style={{ marginBottom: 4 }}>
+                            <span style={{ background: "#fdecea", color: "#c0392b", border: "1px solid #e74c3c55", borderRadius: 999, padding: "2px 9px", fontSize: 11, fontWeight: 800 }}>
                               Falta
                             </span>
                             <button onClick={() => eliminarRegistro(falta.id)} style={{
-                              display: "block", margin: "3px auto 0", background: "none", border: "none",
-                              color: "#888", fontSize: 10, cursor: "pointer",
-                            }}>borrar</button>
+                              display: "block", margin: "4px auto 0", background: "none", border: "none",
+                              color: G.textSub, fontSize: 10.5, cursor: "pointer", textDecoration: "underline",
+                            }}>quitar</button>
                           </div>
                         )}
                         {marcas.map(([tipo, r]) => editando?.id === r.id ? (
-                          <div key={tipo} style={{ marginBottom: 3 }}>
+                          <div key={tipo} style={{
+                            background: "#fff", border: `1.5px solid ${G.gold}`, borderRadius: 10,
+                            padding: 6, marginBottom: 4, boxShadow: "0 6px 16px rgba(0,0,0,.1)",
+                          }}>
                             <input type="time" value={editando.valor} aria-label={TIPOS[tipo]}
                               onChange={e => setEditando(p => ({ ...p, valor: e.target.value }))}
-                              style={{ width: 84, padding: "2px 4px", borderRadius: 6, border: `1.5px solid ${G.gold}`, fontSize: 11 }} />
-                            <div style={{ display: "flex", gap: 3, justifyContent: "center" }}>
-                              <button onClick={guardarEdicion} style={{ fontSize: 10, cursor: "pointer" }}>Guardar</button>
-                              <button onClick={() => { eliminarRegistro(r.id); setEditando(null); }} style={{ fontSize: 10, cursor: "pointer", color: "#c0392b" }}>Borrar</button>
-                              <button onClick={() => setEditando(null)} style={{ fontSize: 10, cursor: "pointer" }}>✕</button>
+                              style={{ width: 88, padding: "3px 5px", borderRadius: 6, border: `1px solid ${G.divider}`, fontSize: 11.5, marginBottom: 4 }} />
+                            <div style={{ display: "flex", gap: 4, justifyContent: "center" }}>
+                              <button onClick={guardarEdicion} style={{ fontSize: 10.5, fontWeight: 800, cursor: "pointer", background: G.gold, color: G.dark, border: "none", borderRadius: 5, padding: "2px 7px" }}>OK</button>
+                              <button onClick={() => { eliminarRegistro(r.id); setEditando(null); }} style={{ fontSize: 10.5, fontWeight: 700, cursor: "pointer", background: "#fdecea", color: "#c0392b", border: "none", borderRadius: 5, padding: "2px 6px" }}>Borrar</button>
+                              <button onClick={() => setEditando(null)} style={{ fontSize: 10.5, cursor: "pointer", background: G.warmGray, border: "none", borderRadius: 5, padding: "2px 6px" }}>✕</button>
                             </div>
                           </div>
                         ) : (
                           <button key={tipo} onClick={() => iniciarEdicion(r)} title={`Editar: ${TIPOS[tipo]}`} style={{
-                            display: "block", margin: "0 auto 2px", background: "none", border: "none", cursor: "pointer",
-                            fontSize: 10.5, color: G.dark, whiteSpace: "nowrap" }}>
-                            {{ entrada: "Ent", comida_inicio: "Com", comida_fin: "Reg", salida: "Sal" }[tipo]} {fmtHora(r.creadoEn.toDate())}
+                            display: "block", width: "100%", maxWidth: 88, margin: "0 auto 3px",
+                            background: CHIP_TIPO[tipo].bg, color: CHIP_TIPO[tipo].color,
+                            border: "none", borderRadius: 7, padding: "3px 6px", cursor: "pointer",
+                            fontSize: 10.5, fontWeight: 700, whiteSpace: "nowrap",
+                          }}>
+                            {CHIP_TIPO[tipo].tag} {fmtHora(r.creadoEn.toDate())}
                           </button>
                         ))}
                         {j?.excesoComidaMin > 0 && (
-                          <span style={{ color: "#c0392b", fontSize: 10, fontWeight: 800 }}>+{j.excesoComidaMin} min comida</span>
+                          <span style={{ display: "inline-block", marginTop: 2, background: "#fdecea", color: "#c0392b", borderRadius: 6, padding: "1px 6px", fontSize: 10, fontWeight: 800 }}>
+                            +{j.excesoComidaMin}m comida
+                          </span>
                         )}
                         {!j && !falta && (
-                          <span style={{ color: "#999", fontSize: 11 }}>{esDescanso ? "descanso" : "—"}</span>
+                          <span style={{
+                            display: "inline-block", fontSize: 10.5, padding: "2px 8px", borderRadius: 999,
+                            background: esDescanso ? G.warmGray : "transparent",
+                            color: esDescanso ? G.textSub : "#b8b0a2", fontWeight: esDescanso ? 700 : 400,
+                          }}>{esDescanso ? "Descanso" : "—"}</span>
                         )}
                       </td>
                     );
                   })}
 
-                  {/* Columna de registro rápido (solo semana actual) */}
                   {esEstaSemana && (
-                    <td style={{ padding: "8px 10px" }}>
-                      <div style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "center" }}>
-                        <button
-                          onClick={() => registrarAsistencia(emp, "entrada")}
-                          disabled={registrando[`${emp.id}-entrada`]}
-                          style={{
-                            padding: "4px 8px", borderRadius: 7, border: "none", cursor: "pointer",
-                            background: "#eafaf1", color: "#27ae60", fontWeight: 800, fontSize: 11,
-                          }}>Entrada</button>
-                        {["comida_inicio", "comida_fin"].map(t => (
+                    <td style={{ padding: "10px 10px" }}>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4, minWidth: 144 }}>
+                        {[
+                          ["entrada", "Entrada", "#eafaf1", "#1e8449"],
+                          ["salida", "Salida", "#f4ecf7", "#6c3483"],
+                          ["comida_inicio", "Comida", "#fff8e8", "#9a5b07"],
+                          ["comida_fin", "Regreso", "#eef4ff", "#1d5fa7"],
+                        ].map(([t, lbl, bg, col]) => (
                           <button key={t} onClick={() => registrarAsistencia(emp, t)}
                             disabled={registrando[`${emp.id}-${t}`]}
-                            style={{ padding: "4px 8px", borderRadius: 7, border: "none", cursor: "pointer",
-                              background: G.warmGray, color: G.dark, fontWeight: 800, fontSize: 11 }}>
-                            {t === "comida_inicio" ? "Comida" : "Regreso"}</button>
+                            className="nom-btn"
+                            style={{ padding: "5px 6px", borderRadius: 7, border: "none", cursor: "pointer", background: bg, color: col, fontWeight: 800, fontSize: 11 }}>
+                            {lbl}
+                          </button>
                         ))}
-                        <button
-                          onClick={() => registrarAsistencia(emp, "salida")}
-                          disabled={registrando[`${emp.id}-salida`]}
-                          style={{
-                            padding: "4px 8px", borderRadius: 7, border: "none", cursor: "pointer",
-                            background: "#fff8ee", color: "#e67e22", fontWeight: 800, fontSize: 11,
-                          }}>Salida</button>
                         <button
                           onClick={() => registrarAsistencia(emp, "falta")}
                           disabled={registrando[`${emp.id}-falta`]}
-                          style={{
-                            padding: "4px 8px", borderRadius: 7, border: "none", cursor: "pointer",
-                            background: "#fdecea", color: "#c0392b", fontWeight: 800, fontSize: 11,
-                          }}>Falta</button>
+                          className="nom-btn"
+                          style={{ gridColumn: "1 / -1", padding: "5px 6px", borderRadius: 7, border: "none", cursor: "pointer",
+                            background: "#fdecea", color: "#c0392b", fontWeight: 800, fontSize: 11 }}>
+                          Marcar falta
+                        </button>
                       </div>
                     </td>
                   )}
@@ -651,12 +895,12 @@ function TabAsistencia({ G, colRef, tenantId, empleados }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </Card>
       )}
 
       {empleados.length === 0 && (
-        <Card G={G} style={{ textAlign: "center", padding: 40 }}>
-          <p style={{ color: G.textSub }}>Agrega empleados primero en la pestaña "Empleados".</p>
+        <Card G={G} style={{ textAlign: "center", padding: 44 }}>
+          <p style={{ color: G.textSub, margin: 0 }}>Agrega empleados primero en la pestaña "Empleados".</p>
         </Card>
       )}
     </div>
@@ -715,117 +959,149 @@ function TabAdelantos({ G, colRef, tenantId, empleados }) {
 
   const filtrados = filtroPendiente ? adelantos.filter(a => !a.descontado) : adelantos;
 
-  // Total pendiente por empleado
-  const totalesPendientes = useMemo(() => {
+  const { totalesPendientes, sumaPendiente, cantPendiente, sumaDescontado } = useMemo(() => {
     const t = {};
-    adelantos.filter(a => !a.descontado).forEach(a => {
-      t[a.empleadoId] = (t[a.empleadoId] || 0) + a.monto;
+    let sp = 0, cp = 0, sd = 0;
+    adelantos.forEach(a => {
+      if (!a.descontado) {
+        t[a.empleadoId] = (t[a.empleadoId] || 0) + (a.monto || 0);
+        sp += a.monto || 0;
+        cp += 1;
+      } else {
+        sd += a.monto || 0;
+      }
     });
-    return t;
+    return { totalesPendientes: t, sumaPendiente: sp, cantPendiente: cp, sumaDescontado: sd };
   }, [adelantos]);
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "1fr 1.5fr", gap: 18 }}>
-      {/* Formulario */}
-      <div>
-        <Card G={G}>
-          <p style={{ color: G.dark, fontWeight: 800, fontSize: 14, margin: "0 0 14px" }}>Registrar adelanto</p>
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <div>
-              <Label G={G}>Empleado</Label>
-              <select value={empId} onChange={e => setEmpId(e.target.value)} style={{
-                width: "100%", padding: "9px 12px", borderRadius: 8,
-                border: `1.5px solid ${G.divider}`, fontSize: 13, background: "#fff",
-                color: G.dark, fontFamily: "inherit",
-              }}>
-                <option value="">Selecciona…</option>
-                {empleados.map(e => (
-                  <option key={e.id} value={e.id}>{e.nombre}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <Label G={G}>Monto ($)</Label>
-              <Input G={G} type="number" min="0" value={monto} onChange={e => setMonto(e.target.value)} placeholder="Ej. 500" />
-            </div>
-            <div>
-              <Label G={G}>Nota (opcional)</Label>
-              <Input G={G} value={nota} onChange={e => setNota(e.target.value)} placeholder="Razón del adelanto…" />
-            </div>
-            <Btn G={G} onClick={registrar} disabled={saving}>{saving ? "Registrando…" : "Registrar adelanto"}</Btn>
-          </div>
-        </Card>
-
-        {/* Resumen de pendientes */}
-        {Object.keys(totalesPendientes).length > 0 && (
-          <Card G={G} style={{ marginTop: 12 }}>
-            <p style={{ color: G.dark, fontWeight: 800, fontSize: 13, margin: "0 0 10px" }}>Pendiente por descontar</p>
-            {Object.entries(totalesPendientes).map(([id, total]) => {
-              const emp = empleados.find(e => e.id === id);
-              return (
-                <div key={id} style={{ display: "flex", justifyContent: "space-between", padding: "6px 0", borderBottom: `1px solid ${G.divider}33` }}>
-                  <span style={{ color: G.dark, fontSize: 13 }}>{emp?.nombre || id}</span>
-                  <span style={{ color: "#c0392b", fontWeight: 900, fontSize: 13, fontFamily: "Georgia,serif" }}>{MXN(total)}</span>
-                </div>
-              );
-            })}
-          </Card>
-        )}
+    <div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, marginBottom: 16 }}>
+        <KpiBox G={G} label="Pendiente por descontar" value={MXN(sumaPendiente)} accent="#c0392b" sub={`${cantPendiente} adelanto${cantPendiente === 1 ? "" : "s"} activo${cantPendiente === 1 ? "" : "s"}`} />
+        <KpiBox G={G} label="Empleados con saldo" value={Object.keys(totalesPendientes).length} accent={G.gold} sub="Se descuentan en el cierre" />
+        <KpiBox G={G} label="Ya descontado" value={MXN(sumaDescontado)} accent="#27ae60" sub="Histórico liquidado" />
       </div>
 
-      {/* Historial */}
-      <div>
-        <div style={{ display: "flex", gap: 8, marginBottom: 12, alignItems: "center" }}>
-          <span style={{ color: G.dark, fontWeight: 800, fontSize: 14, flex: 1 }}>Historial</span>
-          <button onClick={() => setFiltroPendiente(true)} style={{
-            padding: "5px 12px", borderRadius: 8, border: `1.5px solid ${filtroPendiente ? G.gold : G.divider}`,
-            background: filtroPendiente ? G.gold : "transparent", color: filtroPendiente ? G.dark : G.textSub,
-            fontSize: 11, fontWeight: 700, cursor: "pointer",
-          }}>Pendientes</button>
-          <button onClick={() => setFiltroPendiente(false)} style={{
-            padding: "5px 12px", borderRadius: 8, border: `1.5px solid ${!filtroPendiente ? G.gold : G.divider}`,
-            background: !filtroPendiente ? G.gold : "transparent", color: !filtroPendiente ? G.dark : G.textSub,
-            fontSize: 11, fontWeight: 700, cursor: "pointer",
-          }}>Todos</button>
-        </div>
-
-        {loading && <p style={{ color: G.textSub, textAlign: "center" }}>Cargando…</p>}
-        {!loading && filtrados.length === 0 && (
-          <Card G={G} style={{ textAlign: "center", padding: 30 }}>
-            <p style={{ color: G.textSub }}>Sin adelantos {filtroPendiente ? "pendientes" : "registrados"}.</p>
-          </Card>
-        )}
-        {filtrados.map(a => (
-          <Card G={G} key={a.id} style={{ marginBottom: 8 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+      <div className="nom-grid-adel">
+        {/* Formulario + resumen */}
+        <div>
+          <Card G={G} style={{ padding: 0, overflow: "hidden" }}>
+            <div style={{ background: G.dark, padding: "12px 16px", borderBottom: `2px solid ${G.gold}` }}>
+              <p style={{ margin: 0, color: G.goldLight, fontFamily: FONT_DISPLAY, fontSize: 21, fontWeight: 700 }}>
+                Registrar adelanto
+              </p>
+            </div>
+            <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
               <div>
-                <p style={{ margin: 0, fontWeight: 700, color: G.dark, fontSize: 13 }}>{a.empleadoNombre}</p>
-                {a.nota && <p style={{ margin: "3px 0 0", color: G.textSub, fontSize: 11, fontStyle: "italic" }}>{a.nota}</p>}
-                <p style={{ margin: "3px 0 0", color: G.textSub, fontSize: 10 }}>
-                  {a.creadoEn?.toDate ? fmt(a.creadoEn.toDate()) : "—"}
-                  {a.descontado && <span style={{ color: "#27ae60", marginLeft: 8, fontWeight: 700 }}>Descontado</span>}
-                </p>
+                <Label G={G}>Empleado</Label>
+                <select value={empId} onChange={e => setEmpId(e.target.value)} className="nom-input" style={{
+                  width: "100%", padding: "10px 12px", borderRadius: 10,
+                  border: `1.5px solid ${G.divider}`, fontSize: 13.5, background: "#fff",
+                  color: G.dark, fontFamily: "inherit", outline: "none",
+                }}>
+                  <option value="">Selecciona un empleado…</option>
+                  {empleados.map(e => (
+                    <option key={e.id} value={e.id}>{e.nombre}</option>
+                  ))}
+                </select>
               </div>
-              <div style={{ textAlign: "right" }}>
-                <p style={{ margin: 0, color: "#c0392b", fontWeight: 900, fontSize: 16, fontFamily: "Georgia,serif" }}>
-                  {MXN(a.monto)}
-                </p>
-                {!a.descontado && (
-                  <div style={{ display: "flex", gap: 5, marginTop: 5, justifyContent: "flex-end" }}>
-                    <button onClick={() => marcarDescontado(a.id)} style={{
-                      padding: "3px 9px", borderRadius: 6, border: "none",
-                      background: "#eafaf1", color: "#27ae60", fontWeight: 800, fontSize: 11, cursor: "pointer",
-                    }}>Marcar descontado</button>
-                    <button onClick={() => eliminar(a.id)} style={{
-                      padding: "3px 7px", borderRadius: 6, border: "none",
-                      background: "#fdecea", color: "#c0392b", fontSize: 11, cursor: "pointer",
-                    }}>✕</button>
-                  </div>
-                )}
+              <div>
+                <Label G={G}>Monto ($)</Label>
+                <Input G={G} type="number" min="0" value={monto} onChange={e => setMonto(e.target.value)} placeholder="Ej. 500" />
               </div>
+              <div>
+                <Label G={G}>Nota (opcional)</Label>
+                <Input G={G} value={nota} onChange={e => setNota(e.target.value)} placeholder="Motivo del adelanto…" />
+              </div>
+              <Btn G={G} onClick={registrar} disabled={saving}>{saving ? "Registrando…" : "Registrar adelanto"}</Btn>
             </div>
           </Card>
-        ))}
+
+          {Object.keys(totalesPendientes).length > 0 && (
+            <Card G={G} style={{ marginTop: 14 }}>
+              <p style={{ color: G.dark, fontWeight: 800, fontSize: 13.5, margin: "0 0 10px" }}>Resumen pendiente por empleado</p>
+              {Object.entries(totalesPendientes).map(([id, total]) => {
+                const emp = empleados.find(e => e.id === id);
+                return (
+                  <div key={id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: `1px solid ${G.divider}77` }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <Avatar G={G} nombre={emp?.nombre || id} size={28} />
+                      <span style={{ color: G.dark, fontSize: 13, fontWeight: 700 }}>{emp?.nombre || id}</span>
+                    </div>
+                    <span style={{ color: "#c0392b", fontWeight: 700, fontSize: 18, fontFamily: FONT_DISPLAY }}>{MXN(total)}</span>
+                  </div>
+                );
+              })}
+            </Card>
+          )}
+        </div>
+
+        {/* Historial */}
+        <div>
+          <Card G={G} style={{ padding: "12px 16px", marginBottom: 12, display: "flex", gap: 8, alignItems: "center" }}>
+            <span style={{ color: G.dark, fontWeight: 800, fontSize: 14, flex: 1 }}>Movimientos</span>
+            <div style={{ display: "flex", gap: 4, background: G.warmGray, padding: 3, borderRadius: 10 }}>
+              {[
+                [true, "Pendientes"],
+                [false, "Todos"],
+              ].map(([val, lbl]) => (
+                <button key={lbl} onClick={() => setFiltroPendiente(val)} style={{
+                  padding: "6px 13px", borderRadius: 8, border: "none", cursor: "pointer",
+                  background: filtroPendiente === val ? G.gold : "transparent",
+                  color: filtroPendiente === val ? G.dark : G.textSub,
+                  fontSize: 12, fontWeight: 700, transition: "all .15s",
+                }}>{lbl}</button>
+              ))}
+            </div>
+          </Card>
+
+          {loading && <p style={{ color: G.textSub, textAlign: "center", padding: 30 }}>Cargando…</p>}
+          {!loading && filtrados.length === 0 && (
+            <Card G={G} style={{ textAlign: "center", padding: 38 }}>
+              <p style={{ color: G.textSub, margin: 0 }}>Sin adelantos {filtroPendiente ? "pendientes" : "registrados"}.</p>
+            </Card>
+          )}
+          {filtrados.map(a => (
+            <Card G={G} key={a.id} className="nom-emp-card" style={{ marginBottom: 10, padding: "14px 16px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 11, minWidth: 0 }}>
+                  <Avatar G={G} nombre={a.empleadoNombre} size={36} />
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 7, flexWrap: "wrap" }}>
+                      <p style={{ margin: 0, fontWeight: 800, color: G.dark, fontSize: 14 }}>{a.empleadoNombre}</p>
+                      <span style={{
+                        background: a.descontado ? "#eafaf1" : "#fdecea",
+                        color: a.descontado ? "#1e8449" : "#c0392b",
+                        borderRadius: 999, padding: "1px 8px", fontSize: 10.5, fontWeight: 800,
+                      }}>{a.descontado ? "Descontado" : "Pendiente"}</span>
+                    </div>
+                    {a.nota && <p style={{ margin: "3px 0 0", color: G.textSub, fontSize: 12, fontStyle: "italic" }}>{a.nota}</p>}
+                    <p style={{ margin: "3px 0 0", color: G.textSub, fontSize: 11 }}>
+                      {a.creadoEn?.toDate ? fmt(a.creadoEn.toDate()) : "—"}
+                    </p>
+                  </div>
+                </div>
+                <div style={{ textAlign: "right", flexShrink: 0 }}>
+                  <p style={{ margin: 0, color: a.descontado ? G.textSub : "#c0392b", fontWeight: 700, fontSize: 22, fontFamily: FONT_DISPLAY }}>
+                    {MXN(a.monto)}
+                  </p>
+                  {!a.descontado && (
+                    <div style={{ display: "flex", gap: 5, marginTop: 6, justifyContent: "flex-end" }}>
+                      <button onClick={() => marcarDescontado(a.id)} className="nom-btn" style={{
+                        padding: "4px 10px", borderRadius: 7, border: "none",
+                        background: "#eafaf1", color: "#1e8449", fontWeight: 800, fontSize: 11, cursor: "pointer",
+                      }}>Marcar descontado</button>
+                      <button onClick={() => eliminar(a.id)} aria-label="Eliminar" className="nom-btn" style={{
+                        padding: "4px 8px", borderRadius: 7, border: "none",
+                        background: "#fdecea", color: "#c0392b", fontSize: 11, fontWeight: 800, cursor: "pointer",
+                      }}>✕</button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
       </div>
     </div>
   );
@@ -842,9 +1118,8 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
   const [loadingData, setLoadingData] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  // Bonos y tarifa de hora extra por nómina (pueden modificarse antes de guardar)
-  const [bonosAprobados, setBonosAprobados] = useState({});   // { empId: { puntualidad: bool, produccion: bool } }
-  const [bonosExtra, setBonosExtra] = useState({});           // { empId: number } bonos manuales adicionales
+  const [bonosAprobados, setBonosAprobados] = useState({});
+  const [bonosExtra, setBonosExtra] = useState({});
   const [montoHoraExtra, setMontoHoraExtra] = useState(String(TARIFA_HORA_EXTRA_BASE));
 
   const lunes = lunesDe(semana);
@@ -855,17 +1130,13 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
     setLoadingData(true);
     setNominaGuardada(null);
 
-    // Cargar asistencias de la semana
     const qA = query(
       colRef("asistencia"),
       where("creadoEn", ">=", Timestamp.fromDate(lunes)),
       where("creadoEn", "<=", Timestamp.fromDate(new Date(domingo.getTime() + 12 * 3600 * 1000)))
     );
-
-    // Cargar adelantos pendientes
     const qAd = query(colRef("adelantos"), where("descontado", "==", false));
 
-    // Cargar nómina guardada si existe
     Promise.all([
       getDocs(qA),
       getDocs(qAd),
@@ -878,7 +1149,6 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
         const saved = nomSnap.data();
         setNominaGuardada(saved);
         setMontoHoraExtra(String(saved.montoHoraExtra ?? TARIFA_HORA_EXTRA_BASE));
-        // Restaurar los overrides guardados
         const bonA = {}, bonE = {};
         (saved.lineas || []).forEach(l => {
           bonA[l.empleadoId] = {
@@ -891,7 +1161,6 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
         setBonosExtra(bonE);
       } else {
         setMontoHoraExtra(String(TARIFA_HORA_EXTRA_BASE));
-        // Inicializar defaults: si no tuvo faltas ni retardos → bono de puntualidad activo
         const bonA = {}, bonE = {};
         const rawAsist = snapA.docs.map(d => ({ id: d.id, ...d.data() }));
         empleados.forEach(e => {
@@ -905,7 +1174,7 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
           const bonPun = e.bonoPuntualidad ?? e.bonoAsistencia ?? 0;
           bonA[e.id] = {
             puntualidad: faltas === 0 && retardos === 0 && bonPun > 0,
-            produccion: false, // producción siempre empieza en false, jefe decide
+            produccion: false,
           };
           bonE[e.id] = 0;
         });
@@ -919,9 +1188,8 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
 
   const tarifaHoraExtra = Math.max(0, parseFloat(montoHoraExtra) || 0);
 
-  // ── Calcular nómina ──────────────────────────────────────────────
-  // Salario base (cubre 6 días trabajados + 1 día de descanso = 48 horas)
-  // + Bono de puntualidad + Bono de producción + Horas extra (>48h × tarifa) − Adelantos
+  // Salario base (6 días trabajados + día de descanso = 48 horas)
+  // + Bono puntualidad + Bono producción + Horas extra (>48h × tarifa) − Adelantos
   const lineas = useMemo(() => {
     return empleados.map(emp => {
       const regsEmp = asistencias.filter(r => r.empleadoId === emp.id);
@@ -932,19 +1200,14 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
         (j.inicio.getHours() * 60 + j.inicio.getMinutes()) > horaEntMin + TOLERANCIA_PUNTUALIDAD_MIN
       ).length;
 
-      // Días laborables esperados = días totales de la semana - días de descanso (6 + 1 descanso)
       const diasEsperados = Math.max(1, 7 - (emp.diasDescanso || []).length);
-
-      // Un día cuenta una sola vez aunque haya marcas repetidas
       const diasAsistidos = new Set(jornadas.map(j => j.inicio.toDateString())).size;
-      // Horas reales (entrada a salida, sin la comida)
       const horasTrabajadasExact = jornadas.reduce((s, j) => s + j.trabajadoMin, 0) / 60;
       const horasExtraExact = Math.max(0, horasTrabajadasExact - HORAS_SEMANA_BASE);
       const pagoHorasExtra = parseFloat((horasExtraExact * tarifaHoraExtra).toFixed(2));
       const excesoComidaMin = jornadas.reduce((s, j) => s + j.excesoComidaMin, 0);
       const sinSalida = jornadas.filter(j => !j.salida).length;
 
-      // Salario base semanal (descuenta proporcionalmente solo si hay faltas registradas)
       const sueldoBase = emp.sueldoBase || 0;
       const diasDescontados = Math.min(faltas, diasEsperados);
       const salarioBaseCalculado = parseFloat(
@@ -998,9 +1261,15 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
     });
   }, [empleados, asistencias, adelantos, bonosAprobados, bonosExtra, tarifaHoraExtra, sKey]); // eslint-disable-line
 
-  // Una nómina cerrada se muestra tal como se guardó (con sus adelantos)
   const filas = nominaGuardada?.lineas || lineas;
   const totalNomina = filas.reduce((s, l) => s + l.totalNeto, 0);
+  const totalesResumen = useMemo(() => filas.reduce((acc, l) => ({
+    base: acc.base + (l.salarioBaseCalculado ?? l.sueldoProporcional ?? 0),
+    extraHrs: acc.extraHrs + (l.horasExtra || 0),
+    extraPago: acc.extraPago + (l.pagoHorasExtra || 0),
+    bonos: acc.bonos + (l.totalBonos || 0),
+    adelantos: acc.adelantos + (l.totalAdelantos || 0),
+  }), { base: 0, extraHrs: 0, extraPago: 0, bonos: 0, adelantos: 0 }), [filas]);
 
   const guardarNomina = async () => {
     setSaving(true);
@@ -1016,7 +1285,6 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
         creadoEn: serverTimestamp(),
         estado: "cerrada",
       });
-      // Marcar adelantos incluidos como descontados
       await Promise.all(
         lineas.flatMap(l => l.adelantosEmp.map(a =>
           updateDoc(doc(db, "tenants", tenantId, "adelantos", a.id), {
@@ -1036,81 +1304,108 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
 
   return (
     <div>
-      {/* Navegación */}
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
-        <Btn G={G} variant="ghost" onClick={() => navSemana(-1)}>← Anterior</Btn>
-        <div style={{ textAlign: "center" }}>
-          <p style={{ margin: 0, fontWeight: 800, color: G.dark, fontSize: 14 }}>
-            Semana del {fmt(lunes)} al {fmt(domingo)}
-          </p>
-          {nominaGuardada && (
-            <span style={{ background: "#27ae60", color: "#fff", borderRadius: 8, padding: "2px 10px", fontSize: 10, fontWeight: 800 }}>
-              NÓMINA CERRADA
-            </span>
-          )}
-          {!nominaGuardada && esSabado && semanaKey(lunesDe()) === sKey && (
-            <span style={{ background: G.gold, color: G.dark, borderRadius: 8, padding: "2px 10px", fontSize: 10, fontWeight: 800 }}>
-              ¡HOY ES SÁBADO — CIERRE DE SEMANA!
-            </span>
-          )}
+      {/* Barra de semana */}
+      <Card G={G} style={{
+        marginBottom: 16, padding: "14px 18px",
+        display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12,
+      }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <Btn G={G} variant="ghost" onClick={() => navSemana(-1)}>← Anterior</Btn>
+          <div style={{ textAlign: "center", padding: "0 6px" }}>
+            <p style={{ margin: 0, fontWeight: 800, color: G.dark, fontSize: 15 }}>
+              Semana del {fmt(lunes)} al {fmt(domingo)}
+            </p>
+            <div style={{ display: "flex", gap: 6, justifyContent: "center", marginTop: 3 }}>
+              {nominaGuardada ? (
+                <span style={{ background: "#eafaf1", color: "#1e8449", borderRadius: 999, padding: "1px 10px", fontSize: 10.5, fontWeight: 800 }}>
+                  NÓMINA CERRADA
+                </span>
+              ) : (
+                <span style={{ background: "#fff8e8", color: "#9a5b07", borderRadius: 999, padding: "1px 10px", fontSize: 10.5, fontWeight: 800 }}>
+                  BORRADOR EDITABLE
+                </span>
+              )}
+              {!nominaGuardada && esSabado && semanaKey(lunesDe()) === sKey && (
+                <span style={{ background: G.gold, color: G.dark, borderRadius: 999, padding: "1px 10px", fontSize: 10.5, fontWeight: 800 }}>
+                  CIERRE DE SEMANA
+                </span>
+              )}
+            </div>
+          </div>
+          <Btn G={G} variant="ghost" onClick={() => navSemana(1)}>Siguiente →</Btn>
         </div>
-        <Btn G={G} variant="ghost" onClick={() => navSemana(1)}>Siguiente →</Btn>
-      </div>
+
+        {/* Control de tarifa hora extra */}
+        <div style={{
+          display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap",
+          background: G.offWhite, padding: "8px 14px", borderRadius: 12, border: `1px solid ${G.divider}`,
+        }}>
+          <div>
+            <Label G={G}>Monto por hora extra ($)</Label>
+            {!nominaGuardada ? (
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Input
+                  G={G}
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={montoHoraExtra}
+                  onChange={e => setMontoHoraExtra(e.target.value)}
+                  placeholder={String(TARIFA_HORA_EXTRA_BASE)}
+                  style={{ width: 96, padding: "6px 10px", fontFamily: FONT_DISPLAY, fontWeight: 700, fontSize: 19 }}
+                />
+                <span style={{ fontSize: 11.5, color: G.textSub }}>
+                  Base: {MXN(TARIFA_HORA_EXTRA_BASE)} / hr
+                </span>
+                {tarifaHoraExtra !== TARIFA_HORA_EXTRA_BASE && (
+                  <button type="button" onClick={() => setMontoHoraExtra(String(TARIFA_HORA_EXTRA_BASE))}
+                    style={{ background: "none", border: "none", color: G.goldBg, fontSize: 11, fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}>
+                    Usar $50
+                  </button>
+                )}
+              </div>
+            ) : (
+              <p style={{ margin: 0, fontFamily: FONT_DISPLAY, fontWeight: 700, fontSize: 22, color: G.goldBg }}>
+                {MXN(nominaGuardada.montoHoraExtra ?? TARIFA_HORA_EXTRA_BASE)} / hr
+              </p>
+            )}
+          </div>
+        </div>
+      </Card>
 
       {loadingData && <p style={{ color: G.textSub, textAlign: "center", padding: 40 }}>Calculando nómina…</p>}
 
       {!loadingData && (
         <>
-          {/* Reglas de cálculo y tarifa de hora extra por nómina */}
-          <Card G={G} style={{
-            marginBottom: 16,
-            background: nominaGuardada ? G.cardBg : "#fffdf0",
-            border: `1px solid ${nominaGuardada ? G.divider : G.gold}`,
-            display: "flex", flexWrap: "wrap", gap: 16, alignItems: "center", justifyContent: "space-between",
-          }}>
-            <div style={{ flex: "1 1 320px" }}>
-              <p style={{ margin: "0 0 4px", fontWeight: 800, color: G.dark, fontSize: 13 }}>
-                Fórmula: Salario base + Bono puntualidad + Bono producción + Horas extra (&gt;{HORAS_SEMANA_BASE}h)
-              </p>
-              <p style={{ margin: 0, color: G.textSub, fontSize: 12 }}>
-                La jornada semanal de 6 días trabajados más 1 día de descanso equivale a {HORAS_SEMANA_BASE} horas.
-                Toda hora posterior se paga como hora extra. El bono de puntualidad se sugiere sin faltas ni retardos y el de producción se aprueba al cierre.
-              </p>
+          {/* KPIs resumen */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, marginBottom: 16 }}>
+            <KpiBox G={G} label="Total neto a pagar" value={MXN(totalNomina)} accent={G.gold} sub={`${filas.length} colaboradores`} />
+            <KpiBox G={G} label="Salarios base" value={MXN(totalesResumen.base)} accent="#5a4a2a" sub={`Jornada base ${HORAS_SEMANA_BASE}h`} />
+            <KpiBox G={G} label={`Horas extra (>${HORAS_SEMANA_BASE}h)`} value={MXN(totalesResumen.extraPago)} accent="#27ae60"
+              sub={`${parseFloat(totalesResumen.extraHrs.toFixed(2))}h acumuladas`} />
+            <KpiBox G={G} label="Bonos − Adelantos" value={MXN(totalesResumen.bonos - totalesResumen.adelantos)} accent="#2980b9"
+              sub={`Bonos ${MXN(totalesResumen.bonos)} · Desc. ${MXN(totalesResumen.adelantos)}`} />
+          </div>
+
+          {/* Nota de regla */}
+          {!nominaGuardada && (
+            <div style={{
+              background: "#fffdf3", border: `1px solid ${G.gold}88`, borderRadius: 12,
+              padding: "10px 14px", marginBottom: 14, fontSize: 12.5, color: G.textSub,
+            }}>
+              <strong style={{ color: G.dark }}>Cálculo semanal:</strong> 6 días trabajados + día de descanso = {HORAS_SEMANA_BASE}h base.
+              Toda hora adicional cuenta como hora extra. Revisa o ajusta puntualidad, producción y monto por hora extra antes de cerrar.
             </div>
-            <div style={{ minWidth: 210 }}>
-              <Label G={G}>Monto por hora extra ($)</Label>
-              {!nominaGuardada ? (
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <Input
-                    G={G}
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={montoHoraExtra}
-                    onChange={e => setMontoHoraExtra(e.target.value)}
-                    placeholder={String(TARIFA_HORA_EXTRA_BASE)}
-                    style={{ width: 100, fontFamily: "Georgia,serif", fontWeight: 800, fontSize: 14 }}
-                  />
-                  <span style={{ fontSize: 11, color: G.textSub }}>
-                    Base: {MXN(TARIFA_HORA_EXTRA_BASE)} / hr
-                  </span>
-                </div>
-              ) : (
-                <p style={{ margin: 0, fontFamily: "Georgia,serif", fontWeight: 900, fontSize: 16, color: G.gold }}>
-                  {MXN(nominaGuardada.montoHoraExtra ?? TARIFA_HORA_EXTRA_BASE)} / hr
-                </p>
-              )}
-            </div>
-          </Card>
+          )}
 
           {/* Tabla de nómina */}
-          <div style={{ overflowX: "auto", marginBottom: 16 }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5, minWidth: 980 }}>
+          <Card G={G} style={{ padding: 0, overflowX: "auto", marginBottom: 16 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, minWidth: 990 }}>
               <thead>
                 <tr style={{ background: G.warmGray }}>
-                  {["Empleado", "Asistencia", `Horas (${HORAS_SEMANA_BASE}h base)`, "Salario base", "Horas extra",
+                  {["Empleado", "Asistencia", `Horas (${HORAS_SEMANA_BASE}h)`, "Salario base", "Horas extra",
                     "B. Puntualidad", "B. Producción", "B. Extra", "Adelantos", "TOTAL NETO"].map(h => (
-                    <th key={h} style={{ padding: "9px 10px", textAlign: "left", color: G.textSub, fontWeight: 800, fontSize: 10.5, letterSpacing: .3 }}>
+                    <th key={h} style={{ padding: "11px 11px", textAlign: "left", color: G.textSub, fontWeight: 800, fontSize: 10.5, letterSpacing: .4, textTransform: "uppercase" }}>
                       {h}
                     </th>
                   ))}
@@ -1128,195 +1423,200 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
                   const tarifaMostrada = l.tarifaHoraExtra ?? nominaGuardada?.montoHoraExtra ?? tarifaHoraExtra;
 
                   return (
-                  <tr key={l.empleadoId} style={{ borderTop: `1px solid ${G.divider}`, background: i % 2 === 0 ? "#fff" : G.offWhite }}>
-                    <td style={{ padding: "10px 10px" }}>
-                      <p style={{ margin: 0, fontWeight: 700, color: G.dark, fontSize: 13 }}>{l.nombre}</p>
-                      <p style={{ margin: "2px 0 0", color: G.textSub, fontSize: 10 }}>{l.rol}</p>
-                    </td>
-                    <td style={{ padding: "10px 10px", textAlign: "center" }}>
-                      <span style={{
-                        background: l.faltas === 0 ? "#eafaf1" : "#fdecea",
-                        color: l.faltas === 0 ? "#27ae60" : "#c0392b",
-                        borderRadius: 8, padding: "2px 8px", fontWeight: 800, fontSize: 12,
-                      }}>
-                        {l.diasAsistidos}/{l.diasEsperados}d
-                        {l.faltas > 0 && ` (${l.faltas}F)`}
-                      </span>
-                      {(l.retardos || 0) > 0 && (
-                        <div style={{ color: "#d35400", fontSize: 10, fontWeight: 700, marginTop: 2 }}>
-                          {l.retardos} retardo{l.retardos > 1 ? "s" : ""}
-                        </div>
-                      )}
-                    </td>
-                    <td style={{ padding: "10px 10px", textAlign: "center", color: G.textSub }}>
-                      <span style={{ fontWeight: 700, color: horasExtraVal > 0 ? G.dark : G.textSub }}>{l.horasTrabajadas}h</span>
-                      {horasExtraVal > 0 && (
-                        <div style={{ color: "#1a7a40", fontSize: 10, fontWeight: 800 }}>+{horasExtraVal}h extra</div>
-                      )}
-                      {l.excesoComidaMin > 0 && <div style={{ color: "#c0392b", fontSize: 10 }}>+{l.excesoComidaMin} min comida</div>}
-                      {l.sinSalida > 0 && <div style={{ color: "#c0392b", fontSize: 10 }}>{l.sinSalida} sin salida</div>}
-                    </td>
-                    <td style={{ padding: "10px 10px", color: G.dark, fontWeight: 700, fontFamily: "Georgia,serif" }}>
-                      {MXN(salarioMostrado)}
-                      {l.faltas > 0 && (
-                        <div style={{ fontSize: 10, color: "#c0392b", fontFamily: "inherit", fontWeight: 600 }}>
-                          Base: {MXN(l.sueldoBase)}
-                        </div>
-                      )}
-                    </td>
-
-                    {/* Horas extra */}
-                    <td style={{ padding: "10px 10px" }}>
-                      {horasExtraVal > 0 ? (
-                        <div>
-                          <span style={{ color: "#1a7a40", fontWeight: 800, fontSize: 12.5, fontFamily: "Georgia,serif" }}>
-                            {MXN(pagoExtraVal)}
-                          </span>
-                          <div style={{ fontSize: 10, color: G.textSub }}>
-                            {horasExtraVal}h × {MXN(tarifaMostrada)}
+                    <tr key={l.empleadoId} className="nom-row" style={{ borderTop: `1px solid ${G.divider}`, background: i % 2 === 0 ? "#fff" : "#fcfaf6" }}>
+                      <td style={{ padding: "11px 12px" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
+                          <Avatar G={G} nombre={l.nombre} size={32} />
+                          <div>
+                            <p style={{ margin: 0, fontWeight: 800, color: G.dark, fontSize: 13.5 }}>{l.nombre}</p>
+                            <RolBadge rol={l.rol} />
                           </div>
                         </div>
-                      ) : (
-                        <span style={{ color: "#ccc", fontSize: 11 }}>—</span>
-                      )}
-                    </td>
-
-                    {/* Bono puntualidad */}
-                    <td style={{ padding: "10px 10px" }}>
-                      {bonPunBase > 0 && !nominaGuardada && (
-                        <button
-                          onClick={() => setBonosAprobados(p => ({
-                            ...p,
-                            [l.empleadoId]: { ...p[l.empleadoId], puntualidad: !bonPunApp },
-                          }))}
-                          style={{
-                            padding: "4px 9px", borderRadius: 7, border: "none", cursor: "pointer",
-                            background: bonPunApp ? "#eafaf1" : "#f5f5f5",
-                            color: bonPunApp ? "#27ae60" : "#aaa",
-                            fontWeight: 800, fontSize: 11,
-                          }}>
-                          {bonPunApp ? `Sí ${MXN(bonPunBase)}` : `No ${MXN(bonPunBase)}`}
-                        </button>
-                      )}
-                      {nominaGuardada && bonPunBase > 0 && (
-                        <span style={{ color: bonPunApp ? "#27ae60" : "#aaa", fontWeight: 700, fontSize: 12 }}>
-                          {bonPunApp ? MXN(bonPunBase) : "—"}
+                      </td>
+                      <td style={{ padding: "10px 10px" }}>
+                        <span style={{
+                          background: l.faltas === 0 ? "#eafaf1" : "#fdecea",
+                          color: l.faltas === 0 ? "#1e8449" : "#c0392b",
+                          borderRadius: 999, padding: "2px 9px", fontWeight: 800, fontSize: 11.5, display: "inline-block",
+                        }}>
+                          {l.diasAsistidos}/{l.diasEsperados}d{l.faltas > 0 ? ` (${l.faltas}F)` : ""}
                         </span>
-                      )}
-                      {bonPunBase === 0 && <span style={{ color: "#ccc", fontSize: 11 }}>—</span>}
-                    </td>
+                        {(l.retardos || 0) > 0 && (
+                          <div style={{ color: "#b9770e", fontSize: 10.5, fontWeight: 700, marginTop: 3 }}>
+                            {l.retardos} retardo{l.retardos > 1 ? "s" : ""}
+                          </div>
+                        )}
+                      </td>
+                      <td style={{ padding: "10px 10px", color: G.textSub }}>
+                        <span style={{ fontWeight: 800, color: horasExtraVal > 0 ? G.dark : G.textSub }}>{l.horasTrabajadas}h</span>
+                        {horasExtraVal > 0 && (
+                          <div style={{
+                            display: "inline-block", marginLeft: 5, background: "#eafaf1", color: "#1e8449",
+                            borderRadius: 6, padding: "1px 6px", fontSize: 10.5, fontWeight: 800,
+                          }}>+{horasExtraVal}h</div>
+                        )}
+                        {l.excesoComidaMin > 0 && <div style={{ color: "#c0392b", fontSize: 10 }}>+{l.excesoComidaMin}m comida</div>}
+                        {l.sinSalida > 0 && <div style={{ color: "#c0392b", fontSize: 10 }}>{l.sinSalida} sin salida</div>}
+                      </td>
+                      <td style={{ padding: "10px 10px", color: G.dark, fontWeight: 700, fontFamily: FONT_DISPLAY, fontSize: 18 }}>
+                        {MXN(salarioMostrado)}
+                        {l.faltas > 0 && (
+                          <div style={{ fontSize: 10, color: "#c0392b", fontFamily: FONT_BODY, fontWeight: 600 }}>
+                            Base: {MXN(l.sueldoBase)}
+                          </div>
+                        )}
+                      </td>
 
-                    {/* Bono producción */}
-                    <td style={{ padding: "10px 10px" }}>
-                      {bonProBase > 0 && !nominaGuardada && (
-                        <button
-                          onClick={() => setBonosAprobados(p => ({
-                            ...p,
-                            [l.empleadoId]: { ...p[l.empleadoId], produccion: !bonProApp },
-                          }))}
-                          style={{
-                            padding: "4px 9px", borderRadius: 7, border: "none", cursor: "pointer",
-                            background: bonProApp ? "#eaf3ff" : "#f5f5f5",
-                            color: bonProApp ? "#2980b9" : "#aaa",
-                            fontWeight: 800, fontSize: 11,
-                          }}>
-                          {bonProApp ? `Sí ${MXN(bonProBase)}` : `No ${MXN(bonProBase)}`}
-                        </button>
-                      )}
-                      {nominaGuardada && bonProBase > 0 && (
-                        <span style={{ color: bonProApp ? "#2980b9" : "#aaa", fontWeight: 700, fontSize: 12 }}>
-                          {bonProApp ? MXN(bonProBase) : "—"}
-                        </span>
-                      )}
-                      {bonProBase === 0 && <span style={{ color: "#ccc", fontSize: 11 }}>—</span>}
-                    </td>
+                      {/* Horas extra */}
+                      <td style={{ padding: "10px 10px" }}>
+                        {horasExtraVal > 0 ? (
+                          <div>
+                            <span style={{ color: "#1e8449", fontWeight: 700, fontSize: 18, fontFamily: FONT_DISPLAY }}>
+                              {MXN(pagoExtraVal)}
+                            </span>
+                            <div style={{ fontSize: 10.5, color: G.textSub }}>
+                              {horasExtraVal}h × {MXN(tarifaMostrada)}
+                            </div>
+                          </div>
+                        ) : (
+                          <span style={{ color: "#bbb", fontSize: 12 }}>—</span>
+                        )}
+                      </td>
 
-                    {/* Bono extra manual */}
-                    <td style={{ padding: "10px 10px" }}>
-                      {!nominaGuardada ? (
-                        <input
-                          type="number" min="0"
-                          value={bonosExtra[l.empleadoId] || ""}
-                          onChange={e => setBonosExtra(p => ({ ...p, [l.empleadoId]: parseFloat(e.target.value) || 0 }))}
-                          placeholder="0"
-                          style={{
-                            width: 70, padding: "4px 8px", borderRadius: 7,
-                            border: `1.5px solid ${G.divider}`, fontSize: 12,
-                            fontFamily: "Georgia,serif", fontWeight: 700,
-                          }}
-                        />
-                      ) : (
-                        <span style={{ color: l.bonoExtra > 0 ? "#8e44ad" : "#ccc", fontWeight: 700, fontSize: 12 }}>
-                          {l.bonoExtra > 0 ? MXN(l.bonoExtra) : "—"}
-                        </span>
-                      )}
-                    </td>
-
-                    {/* Adelantos */}
-                    <td style={{ padding: "10px 10px" }}>
-                      {l.totalAdelantos > 0 ? (
-                        <span style={{ color: "#c0392b", fontWeight: 800, fontSize: 12, fontFamily: "Georgia,serif" }}>
-                          −{MXN(l.totalAdelantos)}
-                          <br />
-                          <span style={{ fontSize: 9, fontWeight: 400, color: G.textSub, fontFamily: "inherit" }}>
-                            {l.adelantosEmp.length} adelanto{l.adelantosEmp.length > 1 ? "s" : ""}
+                      {/* Bono puntualidad */}
+                      <td style={{ padding: "10px 10px" }}>
+                        {bonPunBase > 0 && !nominaGuardada && (
+                          <button
+                            onClick={() => setBonosAprobados(p => ({
+                              ...p,
+                              [l.empleadoId]: { ...p[l.empleadoId], puntualidad: !bonPunApp },
+                            }))}
+                            className="nom-btn"
+                            style={{
+                              padding: "5px 10px", borderRadius: 8, cursor: "pointer",
+                              border: `1px solid ${bonPunApp ? "#27ae6055" : G.divider}`,
+                              background: bonPunApp ? "#eafaf1" : "#f7f6f4",
+                              color: bonPunApp ? "#1e8449" : "#999",
+                              fontWeight: 800, fontSize: 11.5, whiteSpace: "nowrap",
+                            }}>
+                            {bonPunApp ? `Sí · ${MXN(bonPunBase)}` : `No · ${MXN(bonPunBase)}`}
+                          </button>
+                        )}
+                        {nominaGuardada && bonPunBase > 0 && (
+                          <span style={{ color: bonPunApp ? "#1e8449" : "#aaa", fontWeight: 700, fontSize: 12.5 }}>
+                            {bonPunApp ? MXN(bonPunBase) : "—"}
                           </span>
-                        </span>
-                      ) : (
-                        <span style={{ color: "#ccc", fontSize: 11 }}>—</span>
-                      )}
-                    </td>
+                        )}
+                        {bonPunBase === 0 && <span style={{ color: "#bbb", fontSize: 12 }}>—</span>}
+                      </td>
 
-                    {/* Total neto */}
-                    <td style={{ padding: "10px 12px" }}>
-                      <p style={{ margin: 0, color: G.gold, fontWeight: 900, fontSize: 16, fontFamily: "Georgia,serif" }}>
-                        {MXN(l.totalNeto)}
-                      </p>
-                    </td>
-                  </tr>
+                      {/* Bono producción */}
+                      <td style={{ padding: "10px 10px" }}>
+                        {bonProBase > 0 && !nominaGuardada && (
+                          <button
+                            onClick={() => setBonosAprobados(p => ({
+                              ...p,
+                              [l.empleadoId]: { ...p[l.empleadoId], produccion: !bonProApp },
+                            }))}
+                            className="nom-btn"
+                            style={{
+                              padding: "5px 10px", borderRadius: 8, cursor: "pointer",
+                              border: `1px solid ${bonProApp ? "#2980b955" : G.divider}`,
+                              background: bonProApp ? "#eef4ff" : "#f7f6f4",
+                              color: bonProApp ? "#1d5fa7" : "#999",
+                              fontWeight: 800, fontSize: 11.5, whiteSpace: "nowrap",
+                            }}>
+                            {bonProApp ? `Sí · ${MXN(bonProBase)}` : `No · ${MXN(bonProBase)}`}
+                          </button>
+                        )}
+                        {nominaGuardada && bonProBase > 0 && (
+                          <span style={{ color: bonProApp ? "#1d5fa7" : "#aaa", fontWeight: 700, fontSize: 12.5 }}>
+                            {bonProApp ? MXN(bonProBase) : "—"}
+                          </span>
+                        )}
+                        {bonProBase === 0 && <span style={{ color: "#bbb", fontSize: 12 }}>—</span>}
+                      </td>
+
+                      {/* Bono extra manual */}
+                      <td style={{ padding: "10px 10px" }}>
+                        {!nominaGuardada ? (
+                          <Input
+                            G={G}
+                            type="number"
+                            min="0"
+                            value={bonosExtra[l.empleadoId] || ""}
+                            onChange={e => setBonosExtra(p => ({ ...p, [l.empleadoId]: parseFloat(e.target.value) || 0 }))}
+                            placeholder="0"
+                            style={{ width: 76, padding: "5px 8px", fontSize: 12.5, fontWeight: 700 }}
+                          />
+                        ) : (
+                          <span style={{ color: l.bonoExtra > 0 ? "#6c3483" : "#bbb", fontWeight: 700, fontSize: 12.5 }}>
+                            {l.bonoExtra > 0 ? MXN(l.bonoExtra) : "—"}
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Adelantos */}
+                      <td style={{ padding: "10px 10px" }}>
+                        {l.totalAdelantos > 0 ? (
+                          <span style={{ color: "#c0392b", fontWeight: 800, fontSize: 13 }}>
+                            −{MXN(l.totalAdelantos)}
+                            <br />
+                            <span style={{ fontSize: 10, fontWeight: 500, color: G.textSub }}>
+                              {l.adelantosEmp.length} adelanto{l.adelantosEmp.length > 1 ? "s" : ""}
+                            </span>
+                          </span>
+                        ) : (
+                          <span style={{ color: "#bbb", fontSize: 12 }}>—</span>
+                        )}
+                      </td>
+
+                      {/* Total neto */}
+                      <td style={{ padding: "10px 14px" }}>
+                        <p style={{ margin: 0, color: G.goldBg, fontWeight: 700, fontSize: 22, fontFamily: FONT_DISPLAY }}>
+                          {MXN(l.totalNeto)}
+                        </p>
+                      </td>
+                    </tr>
                   );
                 })}
               </tbody>
               <tfoot>
                 <tr style={{ background: G.warmGray, borderTop: `2px solid ${G.divider}` }}>
-                  <td colSpan={9} style={{ padding: "10px 14px", fontWeight: 800, color: G.dark, fontSize: 13 }}>
+                  <td colSpan={9} style={{ padding: "13px 14px", fontWeight: 800, color: G.dark, fontSize: 13, letterSpacing: .4 }}>
                     TOTAL A PAGAR ESTA SEMANA
                   </td>
-                  <td style={{ padding: "10px 12px", color: G.gold, fontWeight: 900, fontSize: 18, fontFamily: "Georgia,serif" }}>
+                  <td style={{ padding: "13px 14px", color: G.goldBg, fontWeight: 700, fontSize: 24, fontFamily: FONT_DISPLAY }}>
                     {MXN(totalNomina)}
                   </td>
                 </tr>
               </tfoot>
             </table>
-          </div>
+          </Card>
 
           {/* Acciones */}
-          {!nominaGuardada && (
-            <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-              <Btn G={G} variant="green" onClick={guardarNomina} disabled={saving} style={{ padding: "12px 28px", fontSize: 14 }}>
-                {saving ? "Cerrando nómina…" : "Cerrar y guardar nómina"}
-              </Btn>
-              <p style={{ color: G.textSub, fontSize: 12, margin: 0 }}>
-                Al cerrar, los adelantos pendientes se marcarán como descontados automáticamente.
-              </p>
-            </div>
-          )}
-
-          {nominaGuardada && (
-            <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-              <button
-                onClick={() => exportarCSV(filas, lunes, domingo, totalNomina, nominaGuardada.montoHoraExtra ?? TARIFA_HORA_EXTRA_BASE)}
-                style={{
-                  padding: "10px 20px", borderRadius: 9, border: "none",
-                  background: "#27ae60", color: "#fff", fontWeight: 800, fontSize: 13, cursor: "pointer",
-                }}>
-                Exportar CSV
-              </button>
-              <p style={{ color: "#27ae60", fontSize: 13, fontWeight: 700, margin: 0 }}>
-                Nómina cerrada. Solo lectura.
-              </p>
-            </div>
-          )}
+          <Card G={G} style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between", padding: "14px 18px" }}>
+            {!nominaGuardada ? (
+              <>
+                <p style={{ color: G.textSub, fontSize: 12.5, margin: 0 }}>
+                  Al cerrar la nómina, los adelantos pendientes incluidos se marcarán automáticamente como descontados.
+                </p>
+                <Btn G={G} variant="green" onClick={guardarNomina} disabled={saving} style={{ padding: "12px 26px", fontSize: 14 }}>
+                  {saving ? "Cerrando nómina…" : "Cerrar y guardar nómina"}
+                </Btn>
+              </>
+            ) : (
+              <>
+                <p style={{ color: "#1e8449", fontSize: 13.5, fontWeight: 800, margin: 0 }}>
+                  Nómina cerrada y archivada. Vista de solo lectura.
+                </p>
+                <Btn G={G} variant="green"
+                  onClick={() => exportarCSV(filas, lunes, domingo, totalNomina, nominaGuardada.montoHoraExtra ?? TARIFA_HORA_EXTRA_BASE)}>
+                  Exportar CSV
+                </Btn>
+              </>
+            )}
+          </Card>
         </>
       )}
     </div>

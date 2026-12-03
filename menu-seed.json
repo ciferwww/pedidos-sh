@@ -57,5 +57,12 @@
   { "name": "Cielo Mar y Tierra", "price": 175, "categoria": "Hamburguesas", "orden": 7 },
 
   { "name": "Té Oolong 1L", "price": 35, "categoria": "Bebidas", "orden": 1 },
-  { "name": "Refresco", "price": 30, "categoria": "Bebidas", "orden": 2 }
+  { "name": "Refresco", "price": 30, "categoria": "Bebidas", "orden": 2 },
+
+  { "name": "Orden de tampico", "price": 10, "categoria": "Extras", "orden": 1 },
+  { "name": "Aderezo serrano", "price": 10, "categoria": "Extras", "orden": 2 },
+  { "name": "Aderezo chipotle", "price": 10, "categoria": "Extras", "orden": 3 },
+  { "name": "Salsa anguila", "price": 10, "categoria": "Extras", "orden": 4 },
+  { "name": "Soya", "price": 10, "categoria": "Extras", "orden": 5 },
+  { "name": "Aderezo piña", "price": 10, "categoria": "Extras", "orden": 6 }
 ]

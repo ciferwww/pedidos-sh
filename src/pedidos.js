@@ -7,10 +7,38 @@ export const PROTEINS_BURGER = ["Res","Pollo","Camarón"];
 export const PROTEINS_PLAT   = ["Res","Pollo","Camarón"];
 export const SAUCES_BONELESS = ["BBQ","Mitad y Mitad","Búfalo","Mixto"];
 export const SAUCES_ROLL     = ["BBQ","Búfalo","Mixto"];
-export const SUSHI_EXTRAS    = ["Philadelphia","Gratinado"];
+export const SUSHI_EXTRAS    = ["Philadelphia","Gratinado","Ingrediente extra"];
 export const BOMBA_PRICE     = 165;
 export const EXTRA_SUSHI     = 20;
 export const EXTRA_PLAT      = 30;
+
+export const esPlatilloSushi = (item) =>
+  Boolean(item?.isSushi || String(item?.categoria || "").trim().toLowerCase() === "sushi");
+
+export const EXTRAS_MENU_ITEMS = [
+  { id: "extra-orden-tampico",   name: "Orden de tampico", price: 10, categoria: "Extras", orden: 1, desc: "Porción extra de tampico preparado." },
+  { id: "extra-aderezo-serrano", name: "Aderezo serrano",  price: 10, categoria: "Extras", orden: 2, desc: "Aderezo cremoso con chile serrano." },
+  { id: "extra-aderezo-chipotle",name: "Aderezo chipotle", price: 10, categoria: "Extras", orden: 3, desc: "Aderezo cremoso de chipotle." },
+  { id: "extra-salsa-anguila",   name: "Salsa anguila",    price: 10, categoria: "Extras", orden: 4, desc: "Salsa dulce estilo anguila." },
+  { id: "extra-soya",            name: "Soya",             price: 10, categoria: "Extras", orden: 5, desc: "Porción de salsa soya." },
+  { id: "extra-aderezo-pina",    name: "Aderezo piña",     price: 10, categoria: "Extras", orden: 6, desc: "Aderezo dulce con toque de piña." },
+].map(item => ({
+  ...item,
+  disponible: true,
+  tags: [],
+  hasProtein: false,
+  hasBurgerProtein: false,
+  sauceOptions: "",
+  isSushi: false,
+  hasExtras: false,
+  imagen: null,
+}));
+
+export function fusionarExtrasMenu(docs = []) {
+  const existentes = new Set(docs.map(d => String(d.name || "").trim().toLowerCase()));
+  const faltantes = EXTRAS_MENU_ITEMS.filter(it => !existentes.has(it.name.toLowerCase()));
+  return [...docs, ...faltantes];
+}
 
 export const redondear = (n) => Math.round((Number(n) || 0) * 100) / 100;
 export const MXN = (n) =>
