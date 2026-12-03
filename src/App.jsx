@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { getDoc, onSnapshot, doc } from "firebase/firestore";
 import { useTenant, useTenantConfig, useIsClosedHours, TenantProvider } from "./TenantContext";
 import { genericDescFor } from "./GestorMenu";
-import Landing, { FONT_DISPLAY, FONT_BODY } from "./Landing";
+import Landing, { FONT_DISPLAY, FONT_BODY, FoodImg, useLogo } from "./Landing";
 
 
 // 
@@ -19,10 +19,10 @@ export default function AppRoot() {
 const WHATSAPP_NUMBER = "526442049243";
 
 const G = {
-  gold:      "#B8892A", goldLight: "#C9A84C", goldBg: "#7a4f1e",
-  dark:      "#1C1208", offWhite:  "#F5F1EA", warmGray: "#E8E2D8",
-  textMain:  "#1C1208", textSub:   "#5a4a2a", divider: "#D4C4A0",
-  cardBg:    "#FDFAF4", green: "#25D366",
+  gold:      "#C28E43", goldLight: "#E2BC7E", goldBg: "#8A5A2B",
+  dark:      "#0A0A0A", offWhite:  "#F7F5F1", warmGray: "#EDEAE4",
+  textMain:  "#0A0A0A", textSub:   "#4A443B", divider: "#DDD4C4",
+  cardBg:    "#FFFFFF", green: "#25D366",
 };
 
 const PROTEINS_SUSHI  = ["Camarón","Res","Pollo","Tocino","Surimi","Tampico"];
@@ -84,7 +84,7 @@ function BannerCierre({ pausado }) {
       position:"fixed", top:0, left:0, right:0, zIndex:500,
       background: pausado
         ? "linear-gradient(90deg,#7b0000,#c0392b)"
-        : "linear-gradient(90deg,#7a4f1e,#B8892A)",
+        : "linear-gradient(90deg,#0A0A0A,#8A5A2B)",
       borderBottom:`2px solid ${pausado?"#ff6b6b":G.goldLight}`,
       padding:"10px 20px", maxWidth:640, margin:"0 auto",
       display:"flex", alignItems:"center", gap:10,
@@ -201,7 +201,7 @@ const SHK_CSS = `
   .shk-card::after { content:""; position:absolute; left:0; bottom:0; width:100%; height:4px; z-index:2;
     background:linear-gradient(90deg, ${G.gold}, ${G.goldLight}); transform:scaleX(0); transform-origin:left;
     transition:transform .45s ease; }
-  .shk-card:hover { transform:translateY(-8px); border-color:${G.gold}; box-shadow:0 20px 44px rgba(28,18,8,.2); }
+  .shk-card:hover { transform:translateY(-8px); border-color:${G.gold}; box-shadow:0 20px 44px rgba(10,10,10,.2); }
   .shk-card:hover::before { opacity:1; }
   .shk-card:hover::after { transform:scaleX(1); }
   .shk-card:hover .shk-card-name { color:${G.goldBg}; }
@@ -220,7 +220,7 @@ const SHK_CSS = `
   .shk-card-name { color:${G.dark}; font-weight:700; font-size:19px; margin:0 0 4px; font-family:${FONT_DISPLAY}; line-height:1.15; transition:color .3s; }
   .shk-card-desc { color:${G.textSub}; font-size:12px; margin:0; line-height:1.4;
     display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-  .shk-sheet-overlay { position:fixed; inset:0; background:rgba(28,18,8,.72); z-index:400;
+  .shk-sheet-overlay { position:fixed; inset:0; background:rgba(10,10,10,.72); z-index:400;
     display:flex; align-items:flex-end; justify-content:center; }
   .shk-sheet { background:${G.offWhite}; width:100%; max-width:540px; max-height:92vh; display:flex; flex-direction:column;
     border-radius:20px 20px 0 0; overflow:hidden; animation:shkUp .25s ease; }
@@ -242,7 +242,7 @@ const SHK_CSS = `
   }
 `;
 
-const TAG_COLORS = { Picante:"#e74c3c", Popular:"#B8892A", Individual:"#2980b9" };
+const TAG_COLORS = { Picante:"#e74c3c", Popular:"#C28E43", Individual:"#2980b9" };
 const TAG_ICONS  = { Picante:"🌶", Popular:"⭐", Individual:"👤" };
 
 // Resumen corto de las opciones elegidas en un artículo del carrito
@@ -305,13 +305,11 @@ function ProductCard({ item, onOpen, disabled, index = 0 }) {
       onClick={()=>!disabled && onOpen(item)}
       style={{opacity:disabled?0.55:1, cursor:disabled?"not-allowed":"pointer", animationDelay:`${Math.min(index,8)*45}ms`}}>
       <div className="shk-card-img">
-        {item.imagen
-          ? <img src={item.imagen} alt={item.name} loading="lazy" />
-          : <span style={{fontSize:42}}>{CAT_ICONS[item.categoria] || "🍽️"}</span>}
+        <FoodImg src={item.imagen} alt={item.name} categoria={item.categoria} />
         {item.tags?.length > 0 && (
           <div style={{position:"absolute",top:8,left:8,display:"flex",gap:4,flexWrap:"wrap"}}>
             {item.tags.map(t => (
-              <span key={t} style={{background:"rgba(28,18,8,.82)",color:"#fff",borderRadius:10,
+              <span key={t} style={{background:"rgba(10,10,10,.82)",color:"#fff",borderRadius:10,
                 padding:"2px 8px",fontSize:10,fontWeight:700}}>{TAG_ICONS[t]} {t}</span>
             ))}
           </div>
@@ -386,16 +384,12 @@ function ProductSheet({ item, onAdd, onClose, disabled }) {
       <div className="shk-sheet" onClick={e=>e.stopPropagation()}>
         {/* Cabecera con foto */}
         <div style={{position:"relative",flexShrink:0}}>
-          {item.imagen ? (
-            <img src={item.imagen} alt={item.name}
-              style={{width:"100%",height:190,objectFit:"cover",display:"block"}} />
-          ) : (
-            <div style={{height:90,background:G.warmGray,display:"flex",alignItems:"center",
-              justifyContent:"center",fontSize:40}}>{CAT_ICONS[item.categoria] || "🍽️"}</div>
-          )}
+          <div style={{position:"relative",height:190,background:G.dark,overflow:"hidden"}}>
+            <FoodImg src={item.imagen} alt={item.name} categoria={item.categoria} />
+          </div>
           <button onClick={onClose} aria-label="Cerrar" style={{
             position:"absolute",top:10,right:10,width:34,height:34,borderRadius:"50%",border:"none",
-            background:"rgba(28,18,8,.8)",color:"#fff",fontSize:16,cursor:"pointer"}}>✕</button>
+            background:"rgba(10,10,10,.8)",color:"#fff",fontSize:16,cursor:"pointer"}}>✕</button>
         </div>
 
         <div style={{overflowY:"auto",padding:"16px 18px 8px",flex:1}}>
@@ -466,7 +460,7 @@ function ProductSheet({ item, onAdd, onClose, disabled }) {
           )}
 
           {item.hasExtras && (
-            <div style={{marginTop:18,background:"#fff8ee",borderRadius:10,padding:"12px 14px",border:`1px solid ${G.divider}`}}>
+            <div style={{marginTop:18,background:"#faf7f1",borderRadius:10,padding:"12px 14px",border:`1px solid ${G.divider}`}}>
               <OptTitle hint={`+$${EXTRA_PLAT} cada una`}>Proteína extra</OptTitle>
               <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                 {PROTEINS_PLAT.map(p => (
@@ -760,7 +754,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
   if (confirmedTurno) {
     const isPagoTarjeta = payment === "tarjeta";
     return (
-      <div style={{position:"fixed",inset:0,background:"rgba(28,18,8,.92)",
+      <div style={{position:"fixed",inset:0,background:"rgba(10,10,10,.92)",
         zIndex:300,display:"flex",flexDirection:"column",
         alignItems:"center",justifyContent:"center"}}>
         <div style={{
@@ -790,7 +784,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
             </div>
           )}
           {!isPagoTarjeta && (
-            <div style={{background:"#fffbf0",borderRadius:12,padding:"12px 16px",
+            <div style={{background:"#faf7f1",borderRadius:12,padding:"12px 16px",
               border:`1px solid ${G.gold}`, marginBottom:20,
               display:"flex",flexDirection:"column",gap:4}}>
               <p style={{color:G.textSub,fontSize:12,margin:0}}>
@@ -814,7 +808,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
   }
 
   return (
-    <div style={{position:"fixed",inset:0,background:"rgba(28,18,8,.82)",
+    <div style={{position:"fixed",inset:0,background:"rgba(10,10,10,.82)",
       zIndex:300,display:"flex",flexDirection:"column",
       alignItems:"center",justifyContent:"flex-end"}} onClick={onClose}>
       <div onClick={e=>e.stopPropagation()} style={{
@@ -1036,7 +1030,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
                 </div>
               ) : (
                 /* ── Opción B: Efectivo / Transferencia / Terminal → WhatsApp ── */
-                <div style={{background:"#fffbf0",border:`1.5px solid ${G.gold}`,borderRadius:12,padding:"14px 16px",marginBottom:8}}>
+                <div style={{background:"#faf7f1",border:`1.5px solid ${G.gold}`,borderRadius:12,padding:"14px 16px",marginBottom:8}}>
                   <p style={{color:G.goldBg,fontWeight:800,fontSize:13,margin:"0 0 4px"}}>
                     {payment==="efectivo"?"Pago en efectivo"
                      :payment==="transferencia"?"Pago por transferencia"
@@ -1090,6 +1084,7 @@ const nextBtn = (G) => ({
 function App() {
   const { tenantId, colRef, pausado, horario, unlockAudio, playAddToCart, playOrderConfirmed } = useTenant();
   const { loading: configLoading, isSuspended: tenantSuspended, brand } = useTenantConfig();
+  const logo = useLogo();
   const isClosed = useIsClosedHours(horario);
   const isDisabled = isClosed || pausado;
   const [trackingOrderId, setTrackingOrderId] = useState(() => {
@@ -1334,16 +1329,16 @@ function App() {
 
 
   if (configLoading) return (
-    <div style={{ minHeight:"100vh", background:"#1C1208",
+    <div style={{ minHeight:"100vh", background:"#0A0A0A",
       display:"flex", alignItems:"center", justifyContent:"center" }}>
-      <p style={{ color:"#C9A84C", fontFamily:FONT_DISPLAY, fontSize:18 }}>
+      <p style={{ color:"#E2BC7E", fontFamily:FONT_DISPLAY, fontSize:18 }}>
         Cargando…
       </p>
     </div>
   );
 
   if (tenantSuspended) return (
-    <div style={{ minHeight:"100vh", background:"#1C1208",
+    <div style={{ minHeight:"100vh", background:"#0A0A0A",
       display:"flex", flexDirection:"column",
       alignItems:"center", justifyContent:"center", padding:24 }}>
       <p style={{ fontSize:48, margin:"0 0 12px" }}>🚫</p>
@@ -1391,12 +1386,16 @@ function App() {
         <header className="shk-header" style={{marginTop: isDisabled ? 64 : 0}}>
           <div className="shk-inner shk-header-row">
             <button id="btn-volver-inicio" className="shk-back" onClick={backToHome}>‹ Inicio</button>
-            <div>
-              <p style={{color:G.gold,fontFamily:FONT_DISPLAY,fontSize:26,fontWeight:700,
-                margin:0,letterSpacing:2,lineHeight:1.1}}>{(brand?.nombre || "Shekinah").toUpperCase()}</p>
-              <p style={{color:`${G.goldLight}88`,fontSize:9,margin:0,letterSpacing:2,fontWeight:600}}>
-                {brand?.slogan || "RESTAURANT · EL SABOR A GLORIA"}</p>
-            </div>
+            {logo ? (
+              <img src={logo} alt={brand?.nombre || "Shekinah"} style={{height:52,width:"auto",display:"block"}} />
+            ) : (
+              <div>
+                <p style={{color:G.gold,fontFamily:FONT_DISPLAY,fontSize:26,fontWeight:700,
+                  margin:0,letterSpacing:2,lineHeight:1.1}}>{(brand?.nombre || "Shekinah").toUpperCase()}</p>
+                <p style={{color:`${G.goldLight}88`,fontSize:9,margin:0,letterSpacing:2,fontWeight:600}}>
+                  {brand?.slogan || "RESTAURANT · EL SABOR A GLORIA"}</p>
+              </div>
+            )}
             {cartCount>0 && (
               <button id="btn-header-carrito" onClick={()=>setShowModal(true)} style={{
                 marginLeft:"auto",background:G.gold,border:"none",borderRadius:10,
@@ -1456,12 +1455,12 @@ function App() {
                 <TagPills active={activeTags} onChange={setActiveTags} />
 
                 <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:16,
-                  background:`linear-gradient(100deg,${G.dark},${G.goldBg})`,borderLeft:`5px solid ${G.gold}`,
+                  background:`linear-gradient(100deg,${G.dark},#2a1e10)`,borderLeft:`5px solid ${G.gold}`,
                   borderRadius:14,padding:"12px 18px"}}>
                   <h2 style={{color:G.goldLight,fontFamily:FONT_DISPLAY,fontSize:30,margin:0,fontWeight:700}}>
                     {CAT_ICONS[cat]} {cat}
                   </h2>
-                  <span style={{color:"#eadfc6",fontSize:13}}>
+                  <span style={{color:"#ece8df",fontSize:13}}>
                     {filteredItems.length} opcion{filteredItems.length!==1?"es":""}
                   </span>
                 </div>

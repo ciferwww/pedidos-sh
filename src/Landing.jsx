@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useTenantConfig } from "./TenantContext";
+import { useTenant, useTenantConfig } from "./TenantContext";
 
 // ── Tipografía del sitio (se carga desde Google Fonts en App.jsx) ─────
 export const FONT_DISPLAY = "'Cormorant Garamond', Georgia, serif";
@@ -9,9 +9,16 @@ export const FONT_BODY    = "'Jost', 'Segoe UI', system-ui, sans-serif";
 //  CONTENIDO DEL SITIO  (edita aquí los textos, fotos y datos reales)
 //  Lo que dejes vacío ("" o []) se oculta o se muestra como espacio de foto.
 // ═══════════════════════════════════════════════════════════════════════
+//
+//  FOTOS: copia tus imágenes a  public/img/  con estos nombres y aparecen solas.
+//  Si un archivo no existe, se muestra la flama del logo como espacio de foto.
+//    hero.jpg · nosotros.jpg · galeria-1.jpg … galeria-8.jpg
+//    cat-botanas.jpg · cat-sushi.jpg · cat-platillos.jpg · cat-entradas.jpg
+//    cat-hamburguesas.jpg · cat-paquetes.jpg · cat-bebidas.jpg  (foto por defecto de cada categoría)
+//  La foto de cada platillo (campo "imagen" en Firestore) siempre tiene prioridad.
 const SITE = {
-  heroImage:  null,   // URL de foto de portada, ej. "https://..."
-  aboutImage: null,   // URL de foto para "Nosotros"
+  heroImage:  "/img/hero.jpg",
+  aboutImage: "/img/nosotros.jpg",
 
   about: [
     "Cocinamos cada pedido pensando en que lo disfrutes en familia, en pareja o con amigos.",
@@ -29,7 +36,7 @@ const SITE = {
       texto:"Mira cada etapa, desde que lo recibimos hasta que sale hacia ti." },
   ],
 
-  galeria: [],        // lista de URLs de fotos. Vacío = espacios de foto
+  galeria: Array.from({ length: 8 }, (_, i) => `/img/galeria-${i + 1}.jpg`),
 
   resenas: [],        // [{ nombre:"Ana", texto:"Todo muy rico." }]  vacío = se oculta la sección
 
@@ -38,20 +45,63 @@ const SITE = {
     { nombre:"", direccion:"", telefono:"", whatsapp:"", horario:"" },
   ],
 
-  redes:     { facebook:"", instagram:"" },
+  redes:     { facebook:"", instagram:"https://www.instagram.com/shekinahsushiobregon/" },
   mapaEmbed: "",      // URL de "insertar mapa" de Google Maps (opcional)
 };
 
-const GALERIA_EMOJIS = ["🍣","🍤","🍱","🍜","🥢","🍔","🍟","🧋"];
-const CAT_ICONS = {
-  Botanas:"🍟", Sushi:"🍣", Platillos:"🍱", Entradas:"🥗",
-  Hamburguesas:"🍔", Paquetes:"📦", Bebidas:"🧋",
+export const LOGO_URL   = "/logo-shekinah.png";   // logo completo (fondo transparente)
+export const LOGO_FLAMA = "/logo-flama.png";      // solo la flama
+export const CAT_FOTOS = {
+  Botanas:"/img/cat-botanas.jpg", Sushi:"/img/cat-sushi.jpg", Platillos:"/img/cat-platillos.jpg",
+  Entradas:"/img/cat-entradas.jpg", Hamburguesas:"/img/cat-hamburguesas.jpg",
+  Paquetes:"/img/cat-paquetes.jpg", Bebidas:"/img/cat-bebidas.jpg",
 };
+const GALERIA_N = 8;
 
 const fmt12 = (hhmm = "00:00") => {
   const [h, m] = hhmm.split(":").map(Number);
   return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "pm" : "am"}`;
 };
+
+// ── Logo del tenant: el de Firestore, o el de Shekinah si es el tenant por defecto
+export function useLogo() {
+  const { tenantId } = useTenant();
+  const { brand } = useTenantConfig();
+  return brand?.logoUrl || (tenantId === "shekinah" ? LOGO_URL : null);
+}
+
+// ── Devuelve la URL solo si la imagen realmente carga
+export function useImgOk(url) {
+  const [ok, setOk] = useState(null);
+  useEffect(() => {
+    if (!url) { setOk(null); return; }
+    let alive = true;
+    const im = new Image();
+    im.onload  = () => alive && setOk(url);
+    im.onerror = () => alive && setOk(null);
+    im.src = url;
+    return () => { alive = false; };
+  }, [url]);
+  return ok;
+}
+
+// ── Foto de platillo: foto propia → foto de la categoría → flama del logo
+export function FoodImg({ src, alt = "", categoria }) {
+  const lista = [src, CAT_FOTOS[categoria]].filter(Boolean);
+  const [i, setI] = useState(0);
+  useEffect(() => { setI(0); }, [src, categoria]);
+  if (i < lista.length) {
+    return <img src={lista[i]} alt={alt} loading="lazy" onError={() => setI(n => n + 1)} />;
+  }
+  return (
+    <div aria-hidden="true" style={{
+      position:"absolute", inset:0, display:"flex", alignItems:"center", justifyContent:"center",
+      background:"radial-gradient(circle at 50% 40%, #1d1913, #0A0A0A 75%)" }}>
+      <img src={LOGO_FLAMA} alt="" style={{
+        position:"static", width:"auto", height:"58%", opacity:.7, objectFit:"contain" }} />
+    </div>
+  );
+}
 
 // ── Aparece al entrar en pantalla ────────────────────────────────────
 function Reveal({ children, delay = 0, className = "", style }) {
@@ -89,6 +139,9 @@ export default function Landing({
   cartCount, cartTotal, onOpenMenu, onOpenCart, whatsapp,
 }) {
   const { colors: G } = useTenantConfig();
+  const logo      = useLogo();
+  const heroOk    = useImgOk(SITE.heroImage);
+  const aboutOk   = useImgOk(SITE.aboutImage);
   const [scrolled, setScrolled]   = useState(false);
   const [scrolledFar, setFar]     = useState(false);
   const [cNombre, setCNombre]     = useState("");
@@ -137,13 +190,19 @@ export default function Landing({
     /* Navegación */
     .lp-nav { position:fixed; top:0; left:0; right:0; z-index:300; padding:16px 0;
       transition:background .3s, box-shadow .3s, padding .3s; }
-    .lp-nav.sc { background:rgba(28,18,8,.94); backdrop-filter:blur(8px);
+    .lp-nav.sc { background:rgba(10,10,10,.94); backdrop-filter:blur(8px);
       box-shadow:0 2px 18px rgba(0,0,0,.35); padding:10px 0; }
     .lp-nav-row { display:flex; align-items:center; gap:22px; }
+    .lp-brand img { height:46px; width:auto; display:block; transition:height .3s; }
+    .lp-nav.sc .lp-brand img { height:38px; }
+    .lp-hero-logo { width:clamp(190px,34vw,300px); height:auto; display:block; margin:0 auto;
+      filter:drop-shadow(0 10px 40px rgba(194,142,67,.28)); }
+    .lp-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+    .lp-foot-logo { height:96px; width:auto; display:block; margin:0 auto 14px; }
     .lp-brand { font-family:${FONT_DISPLAY}; font-size:28px; font-weight:700; letter-spacing:2px;
       color:${G.goldLight}; background:none; border:none; cursor:pointer; padding:0; }
     .lp-links { display:none; gap:24px; margin-left:auto; }
-    .lp-links button { background:none; border:none; color:#eadfc6; font-size:14px; cursor:pointer;
+    .lp-links button { background:none; border:none; color:#ece8df; font-size:14px; cursor:pointer;
       padding:4px 0; position:relative; }
     .lp-links button::after { content:""; position:absolute; left:0; bottom:-2px; height:2px; width:100%;
       background:${G.goldLight}; transform:scaleX(0); transform-origin:left; transition:transform .3s; }
@@ -158,16 +217,16 @@ export default function Landing({
     .lp-hero { position:relative; min-height:100vh; display:flex; align-items:center; justify-content:center;
       text-align:center; color:#fff; overflow:hidden; padding:120px 0 80px;
       background:
-        radial-gradient(ellipse at 18% 12%, rgba(184,137,42,.38), transparent 55%),
-        radial-gradient(ellipse at 88% 85%, rgba(122,79,30,.6), transparent 55%),
+        radial-gradient(ellipse at 50% 18%, rgba(194,142,67,.22), transparent 55%),
+        radial-gradient(ellipse at 90% 90%, rgba(138,90,43,.32), transparent 55%),
         ${G.dark}; }
     .lp-hero-bg { position:absolute; inset:0; background-size:cover; background-position:center; }
-    .lp-hero-bg::after { content:""; position:absolute; inset:0; background:rgba(28,18,8,.68); }
+    .lp-hero-bg::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg,rgba(10,10,10,.82),rgba(10,10,10,.6) 45%,rgba(10,10,10,.9)); }
     .lp-glow { position:absolute; width:520px; height:520px; border-radius:50%; filter:blur(70px);
-      background:rgba(201,168,76,.24); top:-140px; left:-140px; animation:lpDrift 14s ease-in-out infinite alternate; }
-    .lp-glow.b { background:rgba(122,79,30,.55); top:auto; left:auto; bottom:-180px; right:-140px;
+      background:rgba(226,188,126,.24); top:-140px; left:-140px; animation:lpDrift 14s ease-in-out infinite alternate; }
+    .lp-glow.b { background:rgba(138,90,43,.55); top:auto; left:auto; bottom:-180px; right:-140px;
       animation-duration:19s; animation-direction:alternate-reverse; }
-    .lp-ring { position:absolute; border:1.5px solid rgba(201,168,76,.3); border-radius:50%;
+    .lp-ring { position:absolute; border:1.5px solid rgba(226,188,126,.3); border-radius:50%;
       animation:lpFloat 9s ease-in-out infinite; }
     @keyframes lpDrift { from{transform:translate(0,0) scale(1)} to{transform:translate(70px,50px) scale(1.18)} }
     @keyframes lpFloat { 0%,100%{transform:translateY(0) rotate(0)} 50%{transform:translateY(-24px) rotate(10deg)} }
@@ -181,30 +240,30 @@ export default function Landing({
     .lp-hero h1 { font-size:clamp(56px,12vw,136px); line-height:.95; letter-spacing:4px; color:${G.offWhite};
       margin:22px 0 10px; text-shadow:0 6px 40px rgba(0,0,0,.4); }
     .lp-slogan { color:${G.goldLight}; letter-spacing:4px; font-size:clamp(11px,1.6vw,14px); font-weight:500; margin:0 0 26px; }
-    .lp-lead { max-width:520px; margin:0 auto 38px; color:#eadfc6; font-size:17px; line-height:1.6; }
+    .lp-lead { max-width:520px; margin:0 auto 38px; color:#ece8df; font-size:17px; line-height:1.6; }
 
     /* Botón grande del menú */
     .lp-cta-wrap { position:relative; display:inline-block; }
     .lp-cta-wrap::after { content:""; position:absolute; inset:-6px; border-radius:999px;
-      border:2px solid rgba(201,168,76,.75); animation:lpPulse 2.4s ease-out infinite; pointer-events:none; }
+      border:2px solid rgba(226,188,126,.75); animation:lpPulse 2.4s ease-out infinite; pointer-events:none; }
     .lp-cta { position:relative; display:inline-flex; flex-direction:column; align-items:center; gap:2px;
       padding:20px 58px; border:none; border-radius:999px; cursor:pointer; overflow:hidden;
       background:linear-gradient(135deg,${G.gold},${G.goldLight} 50%,${G.gold}); background-size:200% 100%;
       color:${G.dark}; font-family:${FONT_DISPLAY}; font-size:32px; font-weight:700; line-height:1.1;
-      box-shadow:0 10px 40px rgba(184,137,42,.5);
+      box-shadow:0 10px 40px rgba(194,142,67,.5);
       transition:transform .25s, box-shadow .25s; animation:lpSlide 3.2s ease-in-out infinite; }
     .lp-cta small { font-family:${FONT_BODY}; font-size:12px; font-weight:500; letter-spacing:.5px; opacity:.8; }
     .lp-cta::before { content:""; position:absolute; top:0; left:-60%; width:40%; height:100%;
       background:linear-gradient(100deg,transparent,rgba(255,255,255,.6),transparent);
       transform:skewX(-20deg); animation:lpShine 3.6s ease-in-out infinite; }
-    .lp-cta:hover { transform:translateY(-3px) scale(1.04); box-shadow:0 16px 52px rgba(201,168,76,.7); }
+    .lp-cta:hover { transform:translateY(-3px) scale(1.04); box-shadow:0 16px 52px rgba(226,188,126,.7); }
     .lp-cta:active { transform:scale(.98); }
-    .lp-cta.alt { background:${G.dark}; color:${G.goldLight}; box-shadow:0 10px 30px rgba(0,0,0,.35); animation:none; }
-    .lp-cta.alt::before { background:linear-gradient(100deg,transparent,rgba(201,168,76,.45),transparent); }
+    .lp-cta.alt { background:${G.dark}; color:${G.goldLight}; border:1.5px solid ${G.goldLight}; box-shadow:0 10px 30px rgba(0,0,0,.35); animation:none; }
+    .lp-cta.alt::before { background:linear-gradient(100deg,transparent,rgba(226,188,126,.45),transparent); }
     @keyframes lpShine { 0%{left:-60%} 55%,100%{left:130%} }
     @keyframes lpPulse { 0%{transform:scale(1);opacity:.9} 100%{transform:scale(1.16,1.5);opacity:0} }
     @keyframes lpSlide { 0%,100%{background-position:0% 50%} 50%{background-position:100% 50%} }
-    .lp-more { display:block; margin:26px auto 0; background:none; border:none; color:#eadfc6; font-size:14px; cursor:pointer; opacity:.85; }
+    .lp-more { display:block; margin:26px auto 0; background:none; border:none; color:#ece8df; font-size:14px; cursor:pointer; opacity:.85; }
     .lp-more:hover { color:${G.goldLight}; }
     .lp-scroll { position:absolute; bottom:22px; left:50%; width:22px; height:36px; margin-left:-11px;
       border:2px solid rgba(255,255,255,.4); border-radius:12px; }
@@ -229,7 +288,7 @@ export default function Landing({
     .lp-about { background:${G.offWhite}; }
     .lp-two { display:grid; grid-template-columns:1fr; gap:48px; align-items:center; }
     .lp-photo { position:relative; aspect-ratio:4/5; border-radius:26px; margin:0 14px 14px 0;
-      background:linear-gradient(150deg,${G.dark},${G.goldBg}); display:flex; align-items:center; justify-content:center;
+      background:linear-gradient(150deg,#0A0A0A,#2a1e10); display:flex; align-items:center; justify-content:center;
       font-size:96px; background-size:cover; background-position:center; }
     .lp-photo::before { content:""; position:absolute; inset:0; border-radius:26px; border:2px solid ${G.gold};
       transform:translate(14px,14px); z-index:-1; transition:transform .45s ease; }
@@ -237,23 +296,23 @@ export default function Landing({
     .lp-mv { display:grid; grid-template-columns:1fr; gap:14px; margin-top:8px; }
     .lp-mv div { background:#fff; border-radius:14px; padding:16px 18px; border-left:4px solid ${G.gold};
       transition:transform .3s, box-shadow .3s; }
-    .lp-mv div:hover { transform:translateX(6px); box-shadow:0 8px 24px rgba(28,18,8,.1); }
+    .lp-mv div:hover { transform:translateX(6px); box-shadow:0 8px 24px rgba(10,10,10,.1); }
     .lp-mv h3 { font-size:22px; color:${G.goldBg}; margin-bottom:4px; }
     .lp-mv p { margin:0; color:${G.textSub}; font-size:15px; line-height:1.55; }
 
     /* Razones */
-    .lp-why { background:linear-gradient(160deg,#2a1a0a,${G.goldBg}); color:${G.offWhite}; }
-    .lp-why .lp-sub { color:#dccaa3; }
+    .lp-why { background:linear-gradient(160deg,#0A0A0A,#1d1710 60%,#3a2812); color:${G.offWhite}; }
+    .lp-why .lp-sub { color:#d9d0bf; }
     .lp-cards3 { display:grid; grid-template-columns:1fr; gap:20px; margin-top:40px; }
-    .lp-why-card { background:rgba(255,255,255,.06); border:1px solid rgba(201,168,76,.28); border-radius:20px;
+    .lp-why-card { background:rgba(255,255,255,.06); border:1px solid rgba(226,188,126,.28); border-radius:20px;
       padding:30px 26px; transition:transform .35s cubic-bezier(.2,.7,.2,1), background .35s, border-color .35s, box-shadow .35s; }
-    .lp-why-card:hover { transform:translateY(-10px); background:rgba(201,168,76,.16); border-color:${G.goldLight};
+    .lp-why-card:hover { transform:translateY(-10px); background:rgba(226,188,126,.16); border-color:${G.goldLight};
       box-shadow:0 18px 44px rgba(0,0,0,.35); }
     .lp-why-ico { width:58px; height:58px; border-radius:50%; background:${G.gold}; display:flex; align-items:center;
       justify-content:center; font-size:28px; margin-bottom:18px; transition:transform .45s cubic-bezier(.3,1.6,.5,1); }
     .lp-why-card:hover .lp-why-ico { transform:rotate(-12deg) scale(1.15); }
     .lp-why-card h3 { font-size:28px; margin-bottom:8px; color:${G.goldLight}; }
-    .lp-why-card p { margin:0; color:#eadfc6; font-size:15px; line-height:1.6; }
+    .lp-why-card p { margin:0; color:#ece8df; font-size:15px; line-height:1.6; }
 
     /* Destacados */
     .lp-feat { background:${G.warmGray}; }
@@ -266,10 +325,10 @@ export default function Landing({
     .lp-dish::after { content:""; position:absolute; left:0; bottom:0; width:100%; height:4px;
       background:linear-gradient(90deg,${G.gold},${G.goldLight}); transform:scaleX(0); transform-origin:left;
       transition:transform .45s ease; }
-    .lp-dish:hover { transform:translateY(-8px); border-color:${G.gold}; box-shadow:0 20px 44px rgba(28,18,8,.18); }
+    .lp-dish:hover { transform:translateY(-8px); border-color:${G.gold}; box-shadow:0 20px 44px rgba(10,10,10,.18); }
     .lp-dish:hover::before { opacity:1; }
     .lp-dish:hover::after { transform:scaleX(1); }
-    .lp-dish-img { aspect-ratio:4/3; background:${G.offWhite}; display:flex; align-items:center; justify-content:center;
+    .lp-dish-img { position:relative; aspect-ratio:4/3; background:${G.offWhite}; display:flex; align-items:center; justify-content:center;
       font-size:54px; overflow:hidden; }
     .lp-dish-img img { width:100%; height:100%; object-fit:cover; transition:transform .5s ease; }
     .lp-dish-img span { transition:transform .45s cubic-bezier(.3,1.6,.5,1); }
@@ -278,19 +337,19 @@ export default function Landing({
     .lp-dish-body { padding:14px 16px 16px; position:relative; z-index:1; }
     .lp-dish-name { font-family:${FONT_DISPLAY}; font-size:21px; font-weight:700; color:${G.dark}; margin:0 0 4px; transition:color .3s; }
     .lp-dish:hover .lp-dish-name { color:${G.goldBg}; }
-    .lp-dish-price { font-family:${FONT_DISPLAY}; font-size:22px; font-weight:700; color:${G.gold}; }
+    .lp-dish-price { font-family:${FONT_DISPLAY}; font-size:22px; font-weight:700; color:${G.goldBg}; }
 
     /* Banda de llamada */
-    .lp-band { background:linear-gradient(120deg,${G.gold},${G.goldBg}); text-align:center; color:${G.offWhite}; padding:84px 0; overflow:hidden; }
+    .lp-band { background:linear-gradient(120deg,${G.goldLight},${G.gold} 45%,${G.goldBg}); text-align:center; color:${G.dark}; padding:84px 0; overflow:hidden; }
     .lp-band h2 { font-size:clamp(34px,5.4vw,60px); margin-bottom:12px; }
-    .lp-band p { margin:0 auto 32px; max-width:480px; font-size:17px; color:#fbefd2; }
+    .lp-band p { margin:0 auto 32px; max-width:480px; font-size:17px; color:#241a0c; }
 
     /* Galería */
     .lp-gal { background:${G.dark}; color:${G.offWhite}; }
-    .lp-gal .lp-sub { color:#cbb98f; }
+    .lp-gal .lp-sub { color:#c4baa5; }
     .lp-tiles { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:36px; }
-    .lp-tile { position:relative; aspect-ratio:1; border-radius:18px; overflow:hidden; border:1.5px solid rgba(201,168,76,.18);
-      background:linear-gradient(110deg,#2a1a0a 30%,#3a2510 50%,#2a1a0a 70%); background-size:220% 100%;
+    .lp-tile { position:relative; aspect-ratio:1; border-radius:18px; overflow:hidden; border:1.5px solid rgba(226,188,126,.18);
+      background:linear-gradient(110deg,#161412 30%,#221d18 50%,#161412 70%); background-size:220% 100%;
       animation:lpShimmer 3.6s linear infinite; display:flex; align-items:center; justify-content:center; font-size:46px;
       transition:transform .4s cubic-bezier(.2,.7,.2,1), border-color .4s; }
     .lp-tile img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transition:transform .6s ease; }
@@ -302,13 +361,13 @@ export default function Landing({
     .lp-rev { background:${G.offWhite}; }
     .lp-rev-card { background:#fff; border-radius:18px; padding:24px; border:1px solid ${G.divider};
       transition:transform .3s, box-shadow .3s; }
-    .lp-rev-card:hover { transform:translateY(-6px); box-shadow:0 14px 34px rgba(28,18,8,.12); }
+    .lp-rev-card:hover { transform:translateY(-6px); box-shadow:0 14px 34px rgba(10,10,10,.12); }
 
     /* Sucursales */
     .lp-loc { background:${G.warmGray}; }
     .lp-loc-card { background:${G.cardBg}; border:1px solid ${G.divider}; border-radius:20px; padding:26px;
       transition:transform .35s cubic-bezier(.2,.7,.2,1), box-shadow .35s, border-color .35s; }
-    .lp-loc-card:hover { transform:translateY(-8px); border-color:${G.gold}; box-shadow:0 18px 40px rgba(28,18,8,.15); }
+    .lp-loc-card:hover { transform:translateY(-8px); border-color:${G.gold}; box-shadow:0 18px 40px rgba(10,10,10,.15); }
     .lp-locs { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,420px)); justify-content:center; gap:20px; margin-top:36px; }
     .lp-loc-card h3 { font-size:30px; color:${G.goldBg}; margin-bottom:10px; }
     .lp-loc-card p { margin:0 0 6px; color:${G.textSub}; font-size:15px; line-height:1.5; }
@@ -318,8 +377,8 @@ export default function Landing({
     .lp-lbtn:hover { background:${G.gold}; color:${G.dark}; transform:translateY(-2px); }
 
     /* Contacto */
-    .lp-contact { background:linear-gradient(160deg,${G.goldBg},#2a1a0a); color:${G.offWhite}; }
-    .lp-contact .lp-sub { color:#e6d5ad; }
+    .lp-contact { background:linear-gradient(160deg,#3a2812,#0A0A0A); color:${G.offWhite}; }
+    .lp-contact .lp-sub { color:#e6dfcf; }
     .lp-form { background:${G.cardBg}; border-radius:22px; padding:26px; color:${G.dark}; box-shadow:0 20px 50px rgba(0,0,0,.35); }
     .lp-form label { display:block; font-weight:600; font-size:14px; margin:0 0 6px; }
     .lp-form input, .lp-form textarea { width:100%; box-sizing:border-box; border:1.5px solid ${G.divider}; border-radius:12px;
@@ -331,7 +390,7 @@ export default function Landing({
     .lp-send:hover { transform:translateY(-2px); filter:brightness(1.07); }
 
     /* Pie */
-    .lp-foot { background:${G.dark}; color:#cbb98f; padding:44px 0 90px; border-top:3px solid ${G.gold}; text-align:center; }
+    .lp-foot { background:${G.dark}; color:#c4baa5; padding:44px 0 90px; border-top:3px solid ${G.gold}; text-align:center; }
     .lp-foot a { color:${G.goldLight}; text-decoration:none; margin:0 10px; font-size:14px; }
     .lp-foot a:hover { text-decoration:underline; }
 
@@ -371,7 +430,9 @@ export default function Landing({
       {/* Navegación */}
       <nav className={`lp-nav ${scrolled ? "sc" : ""}`}>
         <div className="lp-wrap lp-nav-row">
-          <button className="lp-brand" onClick={()=>go("inicio")}>{nombre.toUpperCase()}</button>
+          <button className="lp-brand" onClick={()=>go("inicio")} aria-label={nombre}>
+            {logo ? <img src={logo} alt={nombre} /> : nombre.toUpperCase()}
+          </button>
           <div className="lp-links">
             <button onClick={()=>go("nosotros")}>Nosotros</button>
             <button onClick={()=>go("destacados")}>Destacados</button>
@@ -390,7 +451,7 @@ export default function Landing({
 
       {/* Portada */}
       <header id="inicio" className="lp-hero">
-        {SITE.heroImage && <div className="lp-hero-bg" style={{backgroundImage:`url(${SITE.heroImage})`}} />}
+        {heroOk && <div className="lp-hero-bg" style={{backgroundImage:`url(${heroOk})`}} />}
         <div className="lp-glow" />
         <div className="lp-glow b" />
         <div className="lp-ring" style={{width:240,height:240,top:"16%",right:"8%"}} />
@@ -405,8 +466,15 @@ export default function Landing({
               <span style={{opacity:.7}}>de {fmt12(horario?.abre)} a {fmt12(horario?.cierra)}</span>
             </span>
           </div>
-          <h1 className="lp-rise" style={{animationDelay:".18s"}}>{nombre.toUpperCase()}</h1>
-          {slogan && <p className="lp-slogan lp-rise" style={{animationDelay:".3s"}}>{slogan}</p>}
+          {logo ? (
+            <h1 className="lp-rise" style={{animationDelay:".18s",margin:"26px 0 28px",fontSize:0,lineHeight:0}}>
+              <img className="lp-hero-logo" src={logo} alt={nombre} />
+              <span className="lp-sr">{nombre}</span>
+            </h1>
+          ) : (<>
+            <h1 className="lp-rise" style={{animationDelay:".18s"}}>{nombre.toUpperCase()}</h1>
+            {slogan && <p className="lp-slogan lp-rise" style={{animationDelay:".3s"}}>{slogan}</p>}
+          </>)}
           <p className="lp-lead lp-rise" style={{animationDelay:".42s"}}>
             Elige tus platillos, personalízalos y pide a domicilio o para recoger.
           </p>
@@ -442,8 +510,8 @@ export default function Landing({
           </div>
           <Reveal delay={150}>
             <div className="lp-photo"
-              style={SITE.aboutImage ? {backgroundImage:`url(${SITE.aboutImage})`} : undefined}>
-              {!SITE.aboutImage && <span aria-hidden="true">🍽️</span>}
+              style={aboutOk ? {backgroundImage:`url(${aboutOk})`} : undefined}>
+              {!aboutOk && <img src={LOGO_FLAMA} alt="" aria-hidden="true" style={{height:"46%",width:"auto",opacity:.85}} />}
             </div>
           </Reveal>
         </div>
@@ -477,9 +545,7 @@ export default function Landing({
                 <Reveal key={it.id} delay={(i % 3) * 110}>
                   <button className="lp-dish" style={{width:"100%"}} onClick={()=>onOpenMenu(it)}>
                     <div className="lp-dish-img">
-                      {it.imagen
-                        ? <img src={it.imagen} alt={it.name} loading="lazy" />
-                        : <span aria-hidden="true">{CAT_ICONS[it.categoria] || "🍽️"}</span>}
+                      <FoodImg src={it.imagen} alt={it.name} categoria={it.categoria} />
                     </div>
                     <div className="lp-dish-body">
                       <p className="lp-dish-name">{it.name}</p>
@@ -514,12 +580,10 @@ export default function Landing({
         <div className="lp-wrap">
           <Titulo center sub="Un vistazo a lo que te espera en la mesa.">Galería</Titulo>
           <div className="lp-tiles">
-            {GALERIA_EMOJIS.map((e, i) => (
+            {Array.from({ length: GALERIA_N }, (_, i) => (
               <Reveal key={i} delay={(i % 4) * 90}>
                 <div className="lp-tile">
-                  {SITE.galeria[i]
-                    ? <img src={SITE.galeria[i]} alt="" loading="lazy" />
-                    : <span aria-hidden="true">{e}</span>}
+                  <FoodImg src={SITE.galeria[i]} />
                 </div>
               </Reveal>
             ))}
@@ -607,10 +671,14 @@ export default function Landing({
       {/* Pie */}
       <footer className="lp-foot">
         <div className="lp-wrap">
-          <p style={{fontFamily:FONT_DISPLAY,fontSize:30,fontWeight:700,letterSpacing:3,color:G.goldLight,margin:"0 0 6px"}}>
-            {nombre.toUpperCase()}
-          </p>
-          {slogan && <p style={{margin:"0 0 16px",fontSize:12,letterSpacing:3}}>{slogan}</p>}
+          {logo ? (
+            <img className="lp-foot-logo" src={logo} alt={nombre} />
+          ) : (<>
+            <p style={{fontFamily:FONT_DISPLAY,fontSize:30,fontWeight:700,letterSpacing:3,color:G.goldLight,margin:"0 0 6px"}}>
+              {nombre.toUpperCase()}
+            </p>
+            {slogan && <p style={{margin:"0 0 16px",fontSize:12,letterSpacing:3}}>{slogan}</p>}
+          </>)}
           <p style={{margin:"0 0 14px"}}>
             {SITE.redes.facebook && <a href={SITE.redes.facebook} target="_blank" rel="noreferrer">Facebook</a>}
             {SITE.redes.instagram && <a href={SITE.redes.instagram} target="_blank" rel="noreferrer">Instagram</a>}
