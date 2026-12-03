@@ -416,11 +416,19 @@ export default function POS({ onPedidoCreado, G }) {
         <div className="pos-bar">
           <div className="pos-hero">
             <div className="pos-brand-wrap">
-              <img
-                src={logo || LOGO_FLAMA}
-                alt={nombreNegocio}
-                className="pos-hero-logo"
-              />
+              <div style={{
+                width: 48, height: 48, borderRadius: 14, flexShrink: 0,
+                background: "rgba(255,255,255,.06)", border: `1.5px solid ${G.gold}88`,
+                display: "flex", alignItems: "center", justifyContent: "center",
+                boxShadow: "0 6px 18px rgba(194,142,67,.28)",
+              }}>
+                <img
+                  src={brand?.logoUrl || (tenantId === "shekinah" ? LOGO_FLAMA : logo) || LOGO_FLAMA}
+                  alt={nombreNegocio}
+                  className="pos-hero-logo"
+                  style={{ height: 34, width: 34 }}
+                />
+              </div>
               <div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <span style={{ fontFamily: FONT_DISPLAY, fontSize: 23, fontWeight: 700, color: G.goldLight, letterSpacing: .6, lineHeight: 1 }}>

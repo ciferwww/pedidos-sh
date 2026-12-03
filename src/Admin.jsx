@@ -11,7 +11,7 @@ import NominaPanel from "./NominaPanel";
 import POS from "./POS";
 import Historial from "./Historial";
 import Checador from "./Checador";
-import { FONT_BODY, FONT_DISPLAY, useLogo } from "./Landing";
+import { FONT_BODY, FONT_DISPLAY, useLogo, LOGO_FLAMA } from "./Landing";
 import { esVenta, totalDe, sinEmoji } from "./pedidos";
 
 // ─── Re-exportamos Admin envuelto en TenantProvider ──────────────────
@@ -558,7 +558,9 @@ function Dashboard({ empleado, onLogout }) {
         @keyframes badgePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.6;transform:scale(1.15)}}
         @keyframes beepRing{0%,100%{transform:scale(1)}20%,80%{transform:scale(1.08)}}
         @keyframes admRise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-        .dash-tab:hover{color:${G.gold} !important;background:#ffffff12 !important;}
+        .dash-tab{position:relative;}
+        .dash-tab:hover{color:${G.goldLight} !important;background:rgba(255,255,255,.07) !important;}
+        .dash-logout:hover{background:rgba(231,76,60,.18) !important;border-color:#e74c3c !important;color:#fff !important;}
         .adm-order-card{animation:admRise .35s cubic-bezier(.2,.7,.2,1) both;transition:transform .25s cubic-bezier(.2,.7,.2,1),box-shadow .25s,border-color .25s;}
         .adm-order-card:hover{transform:translateY(-3px);box-shadow:0 14px 32px rgba(10,10,10,.11) !important;}
         .adm-state-btn:hover{transform:translateY(-1px);filter:brightness(1.06);}
@@ -570,95 +572,159 @@ function Dashboard({ empleado, onLogout }) {
         @media (max-width:980px){.adm-kanban{grid-template-columns:1fr;}}
       `}</style>
 
-      {/* Header — dos filas para no amontonar */}
-      <div style={{background:G.dark,borderBottom:`2px solid ${G.gold}33`,
-        boxShadow:"0 2px 16px #00000044",position:"sticky",top:0,zIndex:100}}>
+      {/* Header ejecutivo */}
+      <header style={{
+        background:`linear-gradient(135deg, ${G.dark} 0%, #1a140e 58%, #2a1e10 100%)`,
+        borderBottom:`2.5px solid ${G.gold}`,
+        boxShadow:"0 8px 28px rgba(0,0,0,.32)",
+        position:"sticky", top:0, zIndex:100, overflow:"hidden",
+      }}>
+        <div style={{
+          position:"absolute", width:280, height:280, borderRadius:"50%", filter:"blur(60px)",
+          background:"rgba(226,188,126,.16)", top:-160, left:-60, pointerEvents:"none",
+        }} />
 
-        {/* Fila superior: marca + info + alertas + usuario + salir */}
-        <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",padding:"8px 16px",gap:10,
-          borderBottom:`1px solid #34302a44`}}>
-          {/* Marca */}
-          <div style={{display:"flex",alignItems:"center",gap:8}}>
-            {logo ? (
-              <img src={logo} alt={brand?.nombre || "Panel"} style={{
-                height:34, width:"auto", maxWidth:130, objectFit:"contain", display:"block",
-                filter:"drop-shadow(0 2px 8px rgba(194,142,67,.28))",
-              }} />
-            ) : (
-              <p style={{color:G.gold,fontFamily:FONT_DISPLAY,fontSize:22,fontWeight:700,
-                margin:0,letterSpacing:2,whiteSpace:"nowrap"}}>
-                {(brand?.nombre || "PANEL").toUpperCase()}
+        {/* Fila superior */}
+        <div style={{
+          position:"relative", maxWidth:1400, margin:"0 auto",
+          display:"flex", flexWrap:"wrap", alignItems:"center", padding:"11px 18px", gap:12,
+          borderBottom:"1px solid rgba(226,188,126,.16)",
+        }}>
+          {/* Marca con logo real */}
+          <div style={{display:"flex",alignItems:"center",gap:11}}>
+            <div style={{
+              width:42, height:42, borderRadius:12, flexShrink:0,
+              background:"rgba(255,255,255,.06)", border:`1.5px solid ${G.gold}88`,
+              display:"flex", alignItems:"center", justifyContent:"center",
+              boxShadow:"0 4px 14px rgba(194,142,67,.25)",
+            }}>
+              <img
+                src={brand?.logoUrl || (tenantId === "shekinah" ? LOGO_FLAMA : logo) || LOGO_FLAMA}
+                alt={brand?.nombre || "Panel"}
+                style={{height:30, width:30, objectFit:"contain", display:"block"}}
+              />
+            </div>
+            <div>
+              <div style={{display:"flex",alignItems:"center",gap:7}}>
+                <p style={{
+                  color:G.goldLight, fontFamily:FONT_DISPLAY, fontSize:24, fontWeight:700,
+                  margin:0, letterSpacing:1.5, whiteSpace:"nowrap", lineHeight:1,
+                }}>
+                  {(brand?.nombre || "Shekinah").toUpperCase()}
+                </p>
+                <span style={{
+                  background:`linear-gradient(135deg, ${G.gold}, ${G.goldLight})`, color:G.dark,
+                  borderRadius:999, padding:"2px 8px", fontSize:9.5, fontWeight:900, letterSpacing:1,
+                }}>ADMIN</span>
+                <span style={{
+                  background:"rgba(255,255,255,.08)", color:"#d6cbb7", borderRadius:999,
+                  padding:"2px 8px", fontSize:10, fontWeight:700, border:"1px solid rgba(226,188,126,.22)",
+                }}>
+                  {tenantId}
+                </span>
+              </div>
+              <p style={{margin:"3px 0 0", color:"#b9b0a0", fontSize:11}}>
+                Panel de administración y operación
               </p>
-            )}
-            <span style={{color:"#b9b0a0",fontSize:9,fontWeight:700,letterSpacing:1.5}}>ADMIN</span>
-            <span style={{background:"#ffffff0e",color:"#b9b0a0",borderRadius:5,
-              padding:"1px 6px",fontSize:9,fontWeight:700,border:"1px solid #34302a"}}>
-              {tenantId}
-            </span>
+            </div>
           </div>
 
           {/* Alertas */}
           {pausado && (
-            <span style={{background:"#c0392b",color:"#fff",borderRadius:7,
-              padding:"2px 10px",fontSize:11,fontWeight:900,
-              animation:"badgePulse 1.2s ease infinite",border:"1px solid #e74c3c"}}>PAUSADO</span>
+            <span style={{
+              background:"#c0392b", color:"#fff", borderRadius:999,
+              padding:"4px 12px", fontSize:11, fontWeight:900,
+              animation:"badgePulse 1.2s ease infinite", border:"1px solid #e74c3c",
+            }}>COCINA PAUSADA</span>
           )}
           {hayNuevos && !pausado && (
-            <span style={{background:"#c0392b",color:"#fff",borderRadius:7,
-              padding:"2px 10px",fontSize:11,fontWeight:900,
-              animation:"beepRing 1.5s ease infinite"}}>
-              {counts.nuevo} NUEVO{counts.nuevo>1?"S":""}
+            <span style={{
+              background:"#c0392b", color:"#fff", borderRadius:999,
+              padding:"4px 12px", fontSize:11, fontWeight:900,
+              animation:"beepRing 1.5s ease infinite", boxShadow:"0 4px 12px rgba(192,57,43,.45)",
+            }}>
+              {counts.nuevo} PEDIDO{counts.nuevo>1?"S":""} NUEVO{counts.nuevo>1?"S":""}
             </span>
           )}
 
-          {/* Métricas rápidas */}
-          <div style={{marginLeft:"auto",display:"flex",flexWrap:"wrap",justifyContent:"flex-end",alignItems:"center",gap:14}}>
+          {/* Métricas y usuario */}
+          <div style={{marginLeft:"auto",display:"flex",flexWrap:"wrap",justifyContent:"flex-end",alignItems:"center",gap:10}}>
             {empleado.rol==="jefe" && (
-              <div style={{textAlign:"right"}}>
-                <p style={{color:"#b9b0a0",fontSize:8,margin:0,letterSpacing:1,fontWeight:700}}>VENTAS HOY</p>
-                <p style={{color:"#9fd9a8",fontWeight:900,fontSize:14,margin:0,fontFamily:"Georgia,serif"}}>
-                  ${ventasHoy.toLocaleString()}</p>
+              <div style={{
+                background:"rgba(123,227,160,.1)", border:"1px solid rgba(123,227,160,.28)",
+                borderRadius:11, padding:"5px 12px", textAlign:"right",
+              }}>
+                <p style={{color:"#b8e8c8",fontSize:9,margin:0,letterSpacing:.9,fontWeight:800}}>VENTAS HOY</p>
+                <p style={{color:"#8ef0b2",fontWeight:700,fontSize:20,margin:0,fontFamily:FONT_DISPLAY,lineHeight:1.05}}>
+                  ${ventasHoy.toLocaleString("es-MX")}</p>
               </div>
             )}
-            <div style={{textAlign:"right"}}>
-              <p style={{color:"#b9b0a0",fontSize:8,margin:0,letterSpacing:1,fontWeight:700}}>PENDIENTE</p>
-              <p style={{color:G.gold,fontWeight:900,fontSize:14,margin:0,fontFamily:"Georgia,serif"}}>
-                ${pendiente.toLocaleString()}</p>
+            <div style={{
+              background:"rgba(226,188,126,.12)", border:`1px solid ${G.gold}55`,
+              borderRadius:11, padding:"5px 12px", textAlign:"right",
+            }}>
+              <p style={{color:"#e5d3b0",fontSize:9,margin:0,letterSpacing:.9,fontWeight:800}}>PENDIENTE</p>
+              <p style={{color:G.goldLight,fontWeight:700,fontSize:20,margin:0,fontFamily:FONT_DISPLAY,lineHeight:1.05}}>
+                ${pendiente.toLocaleString("es-MX")}</p>
             </div>
-            <div style={{textAlign:"right",borderLeft:"1px solid #34302a",paddingLeft:12}}>
-              <p style={{color:"#b9b0a0",fontSize:8,margin:0,letterSpacing:1,fontWeight:700}}>USUARIO</p>
-              <p style={{color:"#b9b0a0",fontSize:11,margin:0,fontWeight:700}}>
-                {empleado.nombre} <span style={{color:"#b9b0a0",fontSize:9}}>· {empleado.rol}</span>
-              </p>
+
+            <div style={{
+              display:"flex", alignItems:"center", gap:9,
+              background:"rgba(255,255,255,.06)", border:"1px solid rgba(255,255,255,.14)",
+              borderRadius:999, padding:"4px 6px 4px 10px",
+            }}>
+              <div style={{
+                width:28, height:28, borderRadius:"50%", background:G.gold, color:G.dark,
+                display:"flex", alignItems:"center", justifyContent:"center",
+                fontWeight:900, fontSize:12,
+              }}>
+                {String(empleado.nombre || "U").trim().charAt(0).toUpperCase()}
+              </div>
+              <div style={{lineHeight:1.15}}>
+                <p style={{color:"#f5efe4",fontSize:12,margin:0,fontWeight:700}}>{empleado.nombre}</p>
+                <p style={{color:G.goldLight,fontSize:10,margin:0,fontWeight:700,textTransform:"capitalize"}}>{empleado.rol}</p>
+              </div>
+              <button id="btn-logout" className="dash-logout" onClick={onLogout} style={{
+                background:"rgba(255,255,255,.08)", border:"1px solid rgba(255,255,255,.18)",
+                borderRadius:999, color:"#ece8df", padding:"5px 12px", fontSize:11.5, fontWeight:700,
+                cursor:"pointer", transition:"all .18s", whiteSpace:"nowrap",
+              }}>Salir</button>
             </div>
-            <button id="btn-logout" onClick={onLogout} style={{background:"none",
-              border:`1px solid #34302a`,borderRadius:7,color:"#b9b0a0",
-              padding:"4px 10px",fontSize:11,cursor:"pointer",transition:"all .15s",
-              whiteSpace:"nowrap"}}>Salir</button>
           </div>
         </div>
 
         {/* Fila inferior: navegación de tabs */}
-        <div style={{display:"flex",gap:1,padding:"0 16px",overflowX:"auto",scrollbarWidth:"none"}}>
-          {TABS.map(t=>(
-            <button key={t.key} id={`tab-${t.key}`} className="dash-tab" onClick={()=>setTab(t.key)} style={{
-              padding:"9px 16px",border:"none",cursor:"pointer",
-              borderBottom:`3px solid ${tab===t.key?G.gold:"transparent"}`,
-              background:"transparent",
-              color:tab===t.key?G.gold:"#b9b0a0",
-              fontSize:12,fontWeight:700,transition:"all .18s",
-              letterSpacing:.3,whiteSpace:"nowrap"}}>
-              {t.label}
-              {t.key==="pedidos" && counts.nuevo>0 && (
-                <span style={{background:"#c0392b",color:"#fff",borderRadius:10,
-                  padding:"1px 5px",fontSize:9,fontWeight:900,marginLeft:5}}>
-                  {counts.nuevo}
-                </span>
-              )}
-            </button>
-          ))}
+        <div style={{
+          position:"relative", maxWidth:1400, margin:"0 auto",
+          display:"flex", gap:4, padding:"7px 16px", overflowX:"auto", scrollbarWidth:"none",
+        }}>
+          {TABS.map(t=>{
+            const active = tab===t.key;
+            return (
+              <button key={t.key} id={`tab-${t.key}`} className="dash-tab" onClick={()=>setTab(t.key)} style={{
+                padding:"8px 15px", border:"none", borderRadius:10, cursor:"pointer",
+                background:active ? G.gold : "transparent",
+                color:active ? G.dark : "#cfc6b6",
+                fontSize:12.5, fontWeight:800, transition:"all .18s",
+                letterSpacing:.2, whiteSpace:"nowrap",
+                boxShadow:active ? `0 4px 14px ${G.gold}44` : "none",
+                display:"inline-flex", alignItems:"center", gap:6,
+              }}>
+                {t.label}
+                {t.key==="pedidos" && counts.nuevo>0 && (
+                  <span style={{
+                    background:active ? G.dark : "#c0392b",
+                    color:active ? G.goldLight : "#fff",
+                    borderRadius:999, padding:"1px 7px", fontSize:10, fontWeight:900,
+                  }}>
+                    {counts.nuevo}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
-      </div>
+      </header>
 
       {/* Content */}
       {TABS.length===0 && (
