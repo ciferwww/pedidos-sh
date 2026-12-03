@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { getDoc, onSnapshot, doc } from "firebase/firestore";
 import { useTenant, useTenantConfig, useIsClosedHours, TenantProvider } from "./TenantContext";
 import { genericDescFor } from "./GestorMenu";
+import Landing, { FONT_DISPLAY, FONT_BODY } from "./Landing";
 
 
 // 
@@ -189,14 +190,34 @@ const SHK_CSS = `
   .shk-layout { display:grid; grid-template-columns:minmax(0,1fr); gap:24px; padding-top:18px; padding-bottom:110px; }
   .shk-cartpanel { display:none; position:sticky; top:140px; align-self:start; }
   .shk-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-  .shk-card { background:${G.cardBg}; border:1px solid ${G.divider}; border-radius:14px; overflow:hidden;
-    display:flex; flex-direction:column; transition:box-shadow .2s, transform .2s; -webkit-tap-highlight-color:transparent; }
-  .shk-card:hover { box-shadow:0 8px 22px rgba(28,18,8,.14); transform:translateY(-2px); }
+  .shk-root button, .shk-root input, .shk-root textarea { font-family:inherit; }
+  .shk-card { position:relative; background:${G.cardBg}; border:1px solid ${G.divider}; border-radius:16px; overflow:hidden;
+    display:flex; flex-direction:column; -webkit-tap-highlight-color:transparent;
+    animation:shkIn .5s cubic-bezier(.2,.7,.2,1) both;
+    transition:transform .35s cubic-bezier(.2,.7,.2,1), box-shadow .35s, border-color .35s; }
+  .shk-card > * { position:relative; z-index:1; }
+  .shk-card::before { content:""; position:absolute; inset:0; z-index:0; opacity:0; pointer-events:none;
+    background:linear-gradient(160deg, ${G.gold}00 25%, ${G.gold}38 100%); transition:opacity .4s; }
+  .shk-card::after { content:""; position:absolute; left:0; bottom:0; width:100%; height:4px; z-index:2;
+    background:linear-gradient(90deg, ${G.gold}, ${G.goldLight}); transform:scaleX(0); transform-origin:left;
+    transition:transform .45s ease; }
+  .shk-card:hover { transform:translateY(-8px); border-color:${G.gold}; box-shadow:0 20px 44px rgba(28,18,8,.2); }
+  .shk-card:hover::before { opacity:1; }
+  .shk-card:hover::after { transform:scaleX(1); }
+  .shk-card:hover .shk-card-name { color:${G.goldBg}; }
+  .shk-card:hover .shk-pedir { transform:translateY(-2px) scale(1.08); box-shadow:0 6px 16px ${G.gold}66; }
+  .shk-card-img span { transition:transform .45s cubic-bezier(.3,1.6,.5,1); }
+  .shk-card:hover .shk-card-img span { transform:scale(1.25) rotate(-8deg); }
+  .shk-pedir { transition:transform .25s, box-shadow .25s; }
+  .shk-back { background:none; border:1.5px solid ${G.goldLight}88; color:${G.goldLight}; border-radius:999px;
+    padding:7px 14px; font-size:13px; font-weight:600; cursor:pointer; transition:background .2s, color .2s; }
+  .shk-back:hover { background:${G.goldLight}; color:${G.dark}; }
+  @keyframes shkIn { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:none; } }
   .shk-card-img { position:relative; aspect-ratio:4/3; background:${G.warmGray}; overflow:hidden;
     display:flex; align-items:center; justify-content:center; }
   .shk-card-img img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .35s ease; }
   .shk-card:hover .shk-card-img img { transform:scale(1.07); }
-  .shk-card-name { color:${G.dark}; font-weight:800; font-size:14.5px; margin:0 0 4px; font-family:Georgia,serif; line-height:1.25; }
+  .shk-card-name { color:${G.dark}; font-weight:700; font-size:19px; margin:0 0 4px; font-family:${FONT_DISPLAY}; line-height:1.15; transition:color .3s; }
   .shk-card-desc { color:${G.textSub}; font-size:12px; margin:0; line-height:1.4;
     display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .shk-sheet-overlay { position:fixed; inset:0; background:rgba(28,18,8,.72); z-index:400;
@@ -278,11 +299,11 @@ function DeliveryPicker({ value, onChange }) {
 }
 
 // ── Tarjeta de producto ──────────────────────────────────────────────
-function ProductCard({ item, onOpen, disabled }) {
+function ProductCard({ item, onOpen, disabled, index = 0 }) {
   return (
     <div className="shk-card"
       onClick={()=>!disabled && onOpen(item)}
-      style={{opacity:disabled?0.55:1, cursor:disabled?"not-allowed":"pointer"}}>
+      style={{opacity:disabled?0.55:1, cursor:disabled?"not-allowed":"pointer", animationDelay:`${Math.min(index,8)*45}ms`}}>
       <div className="shk-card-img">
         {item.imagen
           ? <img src={item.imagen} alt={item.name} loading="lazy" />
@@ -300,8 +321,8 @@ function ProductCard({ item, onOpen, disabled }) {
         <p className="shk-card-name">{item.name}</p>
         <p className="shk-card-desc">{item.desc || genericDescFor(item.categoria)}</p>
         <div style={{marginTop:"auto",paddingTop:10,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
-          <span style={{color:G.dark,fontWeight:900,fontSize:16,fontFamily:"Georgia,serif"}}>${item.price}</span>
-          <button id={`add-${item.id}`} disabled={disabled}
+          <span style={{color:G.dark,fontWeight:700,fontSize:22,fontFamily:FONT_DISPLAY}}>${item.price}</span>
+          <button id={`add-${item.id}`} className="shk-pedir" disabled={disabled}
             onClick={e=>{ e.stopPropagation(); if(!disabled) onOpen(item); }}
             style={{padding:"6px 14px",borderRadius:9,border:`1.5px solid ${G.gold}`,background:G.gold,
               color:G.dark,fontSize:12,fontWeight:800,cursor:disabled?"not-allowed":"pointer"}}>
@@ -379,8 +400,8 @@ function ProductSheet({ item, onAdd, onClose, disabled }) {
 
         <div style={{overflowY:"auto",padding:"16px 18px 8px",flex:1}}>
           <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"flex-start"}}>
-            <h3 style={{margin:0,color:G.dark,fontFamily:"Georgia,serif",fontSize:20,lineHeight:1.2}}>{item.name}</h3>
-            <span style={{color:G.gold,fontWeight:900,fontSize:19,fontFamily:"Georgia,serif"}}>${item.price}</span>
+            <h3 style={{margin:0,color:G.dark,fontFamily:FONT_DISPLAY,fontSize:20,lineHeight:1.2}}>{item.name}</h3>
+            <span style={{color:G.gold,fontWeight:900,fontSize:19,fontFamily:FONT_DISPLAY}}>${item.price}</span>
           </div>
           <p style={{color:G.textSub,fontSize:13,margin:"6px 0 0",lineHeight:1.5}}>
             {item.desc || genericDescFor(item.categoria)}
@@ -494,7 +515,7 @@ function CartPanel({ cart, total, count, onRemove, onCheckout, disabled }) {
     <aside className="shk-cartpanel">
       <div style={{background:G.cardBg,border:`1px solid ${G.divider}`,borderRadius:16,overflow:"hidden"}}>
         <div style={{background:G.dark,padding:"12px 16px",borderBottom:`2px solid ${G.gold}`}}>
-          <p style={{color:G.goldLight,fontFamily:"Georgia,serif",fontWeight:900,fontSize:16,margin:0}}>
+          <p style={{color:G.goldLight,fontFamily:FONT_DISPLAY,fontWeight:900,fontSize:16,margin:0}}>
             Tu pedido{count>0 ? ` (${count})` : ""}
           </p>
         </div>
@@ -520,7 +541,7 @@ function CartPanel({ cart, total, count, onRemove, onCheckout, disabled }) {
         <div style={{padding:"12px 16px 16px",borderTop:`1px solid ${G.divider}`}}>
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",marginBottom:10}}>
             <span style={{color:G.textSub,fontSize:13,fontWeight:700}}>Subtotal</span>
-            <span style={{color:G.gold,fontWeight:900,fontSize:20,fontFamily:"Georgia,serif"}}>${total}</span>
+            <span style={{color:G.gold,fontWeight:900,fontSize:20,fontFamily:FONT_DISPLAY}}>${total}</span>
           </div>
           <button id="btn-ver-pedido-panel" onClick={onCheckout} disabled={!count||disabled} style={{
             width:"100%",padding:"12px",borderRadius:11,border:"none",background:G.gold,color:G.dark,
@@ -550,7 +571,7 @@ function CartBar({ count, total, onClick }) {
       display:"flex",alignItems:"center",justifyContent:"space-between"}}>
       <div>
         <p style={{color:"#aaa",fontSize:11,margin:0}}>{count} artículo{count!==1?"s":""}</p>
-        <p style={{color:G.goldLight,fontWeight:900,fontSize:19,margin:0,fontFamily:"Georgia,serif"}}>${total}</p>
+        <p style={{color:G.goldLight,fontWeight:900,fontSize:19,margin:0,fontFamily:FONT_DISPLAY}}>${total}</p>
       </div>
       <button id="btn-ver-pedido" onClick={onClick} style={{
         background:G.gold,border:"none",borderRadius:11,color:G.dark,
@@ -603,7 +624,7 @@ function OrderTracker({ orderId, onClose }) {
 
   if (pedido.estado === "pendiente_pago") {
     return (
-      <div style={{background:G.offWhite,minHeight:"100vh",padding:20,maxWidth:640,margin:"0 auto",fontFamily:"'Segoe UI',sans-serif"}}>
+      <div style={{background:G.offWhite,minHeight:"100vh",padding:20,maxWidth:640,margin:"0 auto",fontFamily:FONT_BODY}}>
         <div style={{background:G.cardBg,borderRadius:16,padding:32,border:`1px solid ${G.divider}`,textAlign:"center"}}>
           <p style={{color:G.gold,fontWeight:900,fontSize:18,margin:"0 0 8px"}}>Confirmando tu pago…</p>
           <p style={{color:G.textSub,fontSize:13,margin:0}}>
@@ -616,7 +637,7 @@ function OrderTracker({ orderId, onClose }) {
 
   if (pedido.estado === "pago_rechazado") {
     return (
-      <div style={{background:G.offWhite,minHeight:"100vh",padding:20,maxWidth:640,margin:"0 auto",fontFamily:"'Segoe UI',sans-serif"}}>
+      <div style={{background:G.offWhite,minHeight:"100vh",padding:20,maxWidth:640,margin:"0 auto",fontFamily:FONT_BODY}}>
         <div style={{background:"#fdecea",border:"1.5px solid #e74c3c",borderRadius:16,padding:32,textAlign:"center"}}>
           <p style={{color:"#c0392b",fontWeight:900,fontSize:18,margin:"0 0 8px"}}>Tu pago no se completó</p>
           <p style={{color:"#7a3a3a",fontSize:13,margin:"0 0 18px"}}>
@@ -645,10 +666,10 @@ function OrderTracker({ orderId, onClose }) {
   const isDone = est === "entregado";
 
   return (
-    <div style={{background:G.offWhite,minHeight:"100vh",padding:20,maxWidth:640,margin:"0 auto",fontFamily:"'Segoe UI',sans-serif"}}>
+    <div style={{background:G.offWhite,minHeight:"100vh",padding:20,maxWidth:640,margin:"0 auto",fontFamily:FONT_BODY}}>
       <div style={{background:G.dark,borderRadius:16,padding:24,color:"#fff",border:`2px solid ${G.gold}`,marginBottom:24,textAlign:"center"}}>
         <p style={{color:G.goldLight,fontSize:12,letterSpacing:2,margin:"0 0 8px"}}>ESTADO DE TU PEDIDO</p>
-        <p style={{fontSize:40,fontWeight:900,margin:"0 0 4px",fontFamily:"Georgia,serif"}}>#{pedido.turno}</p>
+        <p style={{fontSize:40,fontWeight:900,margin:"0 0 4px",fontFamily:FONT_DISPLAY}}>#{pedido.turno}</p>
         <p style={{color:"#aaa",fontSize:13,margin:0}}>{pedido.nombre}</p>
       </div>
 
@@ -750,7 +771,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
         }}>
           <style>{`@keyframes popIn{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:scale(1)}}`}</style>
           <p style={{fontSize:48,margin:"0 0 8px"}}>{isPagoTarjeta ? "✅" : "💬"}</p>
-          <p style={{color: isPagoTarjeta ? "#27ae60" : G.gold, fontFamily:"Georgia,serif",fontSize:22,fontWeight:900,margin:"0 0 4px"}}>
+          <p style={{color: isPagoTarjeta ? "#27ae60" : G.gold, fontFamily:FONT_DISPLAY,fontSize:22,fontWeight:900,margin:"0 0 4px"}}>
             {isPagoTarjeta ? "¡Pedido confirmado!" : "¡Pedido enviado!"}
           </p>
           <p style={{color:G.textSub,fontSize:13,margin:"0 0 20px"}}>
@@ -762,7 +783,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
             <div style={{background:G.dark,borderRadius:12,padding:"16px 24px",
               border:`2px solid ${G.gold}`, marginBottom:20}}>
               <p style={{color:"#aaa",fontSize:11,margin:"0 0 4px",letterSpacing:2}}>TURNO</p>
-              <p style={{color:G.goldLight,fontFamily:"Georgia,serif",
+              <p style={{color:G.goldLight,fontFamily:FONT_DISPLAY,
                 fontSize:36,fontWeight:900,margin:0,letterSpacing:4}}>
                 #{confirmedTurno}
               </p>
@@ -775,7 +796,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
               <p style={{color:G.textSub,fontSize:12,margin:0}}>
                 📋 Guarda tu número de referencia:
               </p>
-              <p style={{color:G.gold,fontFamily:"Georgia,serif",
+              <p style={{color:G.gold,fontFamily:FONT_DISPLAY,
                 fontSize:22,fontWeight:900,margin:0,letterSpacing:2}}>
                 #{confirmedTurno}
               </p>
@@ -803,7 +824,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
 
         <div style={{padding:"16px 20px 12px",borderBottom:`1px solid ${G.divider}`,
           display:"flex",alignItems:"center",gap:12}}>
-          <span style={{fontFamily:"Georgia,serif",color:G.gold,fontSize:13,fontWeight:700}}>
+          <span style={{fontFamily:FONT_DISPLAY,color:G.gold,fontSize:13,fontWeight:700}}>
             SHEKINAH</span>
           <div style={{display:"flex",gap:6,marginLeft:"auto",alignItems:"center"}}>
             {STEPS.map((s,i)=>(
@@ -825,19 +846,19 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
 
           {step===1 && (
             <>
-              <h3 style={{color:G.dark,fontFamily:"Georgia,serif",marginTop:0}}>Tu pedido</h3>
+              <h3 style={{color:G.dark,fontFamily:FONT_DISPLAY,marginTop:0}}>Tu pedido</h3>
               {items.map((item,i)=>(
                 <div key={i} style={{background:G.cardBg,borderRadius:9,
                   border:`1px solid ${G.divider}`,padding:"10px 12px",marginBottom:8}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
                     <p style={{color:G.gold,fontWeight:800,margin:0,fontSize:14,
-                      fontFamily:"Georgia,serif",flex:1}}>
+                      fontFamily:FONT_DISPLAY,flex:1}}>
                       {item.qty>1&&<span style={{color:G.goldBg}}>{item.qty}× </span>}
                       {item.name}
                       {item.bomba&&<span style={{color:"#c0392b",fontSize:10,marginLeft:4}}>💣BOMBA</span>}
                     </p>
                     <div style={{display:"flex",alignItems:"center",gap:8}}>
-                      <p style={{color:G.dark,fontWeight:900,margin:0,fontFamily:"Georgia,serif"}}>${item.totalPrice}</p>
+                      <p style={{color:G.dark,fontWeight:900,margin:0,fontFamily:FONT_DISPLAY}}>${item.totalPrice}</p>
                       <button onClick={()=>onRemove(i)} style={{
                         background:"#fee",border:"1px solid #f88",borderRadius:6,
                         color:"#c0392b",fontSize:12,padding:"2px 7px",cursor:"pointer",fontWeight:700
@@ -860,7 +881,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
                 borderTop:`2px solid ${G.divider}`,paddingTop:10,marginTop:4}}>
                 <p style={{color:G.dark,fontWeight:800,fontSize:15,margin:0}}>Subtotal</p>
                 <p style={{color:G.gold,fontWeight:900,fontSize:20,margin:0,
-                  fontFamily:"Georgia,serif"}}>${subtotal}</p>
+                  fontFamily:FONT_DISPLAY}}>${subtotal}</p>
               </div>
               {suggestions.length>0 && onQuickAdd && (
                 <div style={{marginTop:16}}>
@@ -888,7 +909,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
 
           {step===2 && (
             <>
-              <h3 style={{color:G.dark,fontFamily:"Georgia,serif",marginTop:0}}>Tus datos</h3>
+              <h3 style={{color:G.dark,fontFamily:FONT_DISPLAY,marginTop:0}}>Tus datos</h3>
               <Field label="Nombre completo" value={name} onChange={setName} placeholder="Ej. Juan García" />
               <Field label="WhatsApp / Teléfono" value={phone} onChange={setPhone} placeholder="644 123 4567" type="tel" />
               <Divider />
@@ -954,7 +975,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
 
           {step===3 && (
             <>
-              <h3 style={{color:G.dark,fontFamily:"Georgia,serif",marginTop:0}}>Confirmar pedido</h3>
+              <h3 style={{color:G.dark,fontFamily:FONT_DISPLAY,marginTop:0}}>Confirmar pedido</h3>
               <SummaryRow label="Cliente" value={name} />
               <SummaryRow label="Teléfono" value={phone} />
               <SummaryRow label="Entrega"
@@ -985,7 +1006,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
               <div style={{display:"flex",justifyContent:"space-between",marginBottom:16}}>
                 <p style={{color:G.dark,fontWeight:800,fontSize:16,margin:0}}>Total a pagar</p>
                 <p style={{color:G.gold,fontWeight:900,fontSize:22,margin:0,
-                  fontFamily:"Georgia,serif"}}>${total}</p>
+                  fontFamily:FONT_DISPLAY}}>${total}</p>
               </div>
 
               {payment === "tarjeta" ? (
@@ -1082,6 +1103,39 @@ function App() {
   const [activeTags,setActiveTags]= useState([]);
   const [entrega,   setEntrega]   = useState(null);
   const [activeItem,setActiveItem]= useState(null);
+  const [view, setView] = useState(() =>
+    new URLSearchParams(window.location.search).get("menu") ? "menu" : "home");
+
+  // Fuentes del sitio (Google Fonts)
+  useEffect(() => {
+    if (document.getElementById("shk-fonts")) return;
+    const pre = document.createElement("link");
+    pre.rel = "preconnect"; pre.href = "https://fonts.googleapis.com";
+    const pre2 = document.createElement("link");
+    pre2.rel = "preconnect"; pre2.href = "https://fonts.gstatic.com"; pre2.crossOrigin = "";
+    const l = document.createElement("link");
+    l.id = "shk-fonts"; l.rel = "stylesheet";
+    l.href = "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Jost:wght@400;500;600;700&display=swap";
+    document.head.append(pre, pre2, l);
+  }, []);
+
+  // Inicio <-> menú, con el botón "atrás" del celular
+  const openMenu = (item) => {
+    if (view !== "menu") window.history.pushState({ shkView: "menu" }, "");
+    setView("menu");
+    window.scrollTo(0, 0);
+    if (item) setActiveItem(item);
+  };
+  const backToHome = () => {
+    if (window.history.state?.shkView === "menu") window.history.back();
+    else setView("home");
+  };
+  useEffect(() => {
+    const onPop = (e) => setView(e.state?.shkView === "menu" ? "menu" : "home");
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  useEffect(() => { window.scrollTo(0, 0); }, [view]);
   const [menu,      setMenu]      = useState({});
   const [menuLoading, setMenuLoading] = useState(true);
   const audioUnlockedRef = useRef(false);
@@ -1282,7 +1336,7 @@ function App() {
   if (configLoading) return (
     <div style={{ minHeight:"100vh", background:"#1C1208",
       display:"flex", alignItems:"center", justifyContent:"center" }}>
-      <p style={{ color:"#C9A84C", fontFamily:"Georgia,serif", fontSize:18 }}>
+      <p style={{ color:"#C9A84C", fontFamily:FONT_DISPLAY, fontSize:18 }}>
         Cargando…
       </p>
     </div>
@@ -1293,7 +1347,7 @@ function App() {
       display:"flex", flexDirection:"column",
       alignItems:"center", justifyContent:"center", padding:24 }}>
       <p style={{ fontSize:48, margin:"0 0 12px" }}>🚫</p>
-      <p style={{ color:"#e74c3c", fontFamily:"Georgia,serif",
+      <p style={{ color:"#e74c3c", fontFamily:FONT_DISPLAY,
         fontSize:22, fontWeight:900, textAlign:"center" }}>
         Servicio no disponible
       </p>
@@ -1306,8 +1360,9 @@ function App() {
   return (
     <div
       onClick={handleFirstInteraction}
-      style={{background:G.offWhite,minHeight:"100vh",
-        fontFamily:"'Segoe UI',system-ui,sans-serif"}}>
+      className="shk-root"
+      style={{background:view==="menu"?`linear-gradient(180deg, ${G.offWhite} 0%, ${G.warmGray} 100%)`:G.dark,
+        minHeight:"100vh",fontFamily:FONT_BODY}}>
 
       <style>{SHK_CSS}</style>
 
@@ -1323,14 +1378,21 @@ function App() {
       }} />}
 
       {/* SI NO HAY PEDIDO, MUESTRA EL MENÚ */}
-      {!trackingOrderId && <>
+      {!trackingOrderId && view==="home" && (
+        <Landing brand={brand} isDisabled={isDisabled} pausado={pausado} horario={horario}
+          menu={menu} cartCount={cartCount} cartTotal={cartTotal} whatsapp={WHATSAPP_NUMBER}
+          onOpenMenu={openMenu} onOpenCart={()=>{ openMenu(); setShowModal(true); }} />
+      )}
+
+      {!trackingOrderId && view==="menu" && <>
         {isDisabled && <BannerCierre pausado={pausado} />}
 
         {/* Header */}
         <header className="shk-header" style={{marginTop: isDisabled ? 64 : 0}}>
           <div className="shk-inner shk-header-row">
+            <button id="btn-volver-inicio" className="shk-back" onClick={backToHome}>‹ Inicio</button>
             <div>
-              <p style={{color:G.gold,fontFamily:"Georgia,serif",fontSize:22,fontWeight:900,
+              <p style={{color:G.gold,fontFamily:FONT_DISPLAY,fontSize:26,fontWeight:700,
                 margin:0,letterSpacing:2,lineHeight:1.1}}>{(brand?.nombre || "Shekinah").toUpperCase()}</p>
               <p style={{color:`${G.goldLight}88`,fontSize:9,margin:0,letterSpacing:2,fontWeight:600}}>
                 {brand?.slogan || "RESTAURANT · EL SABOR A GLORIA"}</p>
@@ -1393,11 +1455,13 @@ function App() {
                 <SearchBar value={search} onChange={setSearch} />
                 <TagPills active={activeTags} onChange={setActiveTags} />
 
-                <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between",marginBottom:12}}>
-                  <h2 style={{color:G.dark,fontFamily:"Georgia,serif",fontSize:22,margin:0}}>
+                <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:16,
+                  background:`linear-gradient(100deg,${G.dark},${G.goldBg})`,borderLeft:`5px solid ${G.gold}`,
+                  borderRadius:14,padding:"12px 18px"}}>
+                  <h2 style={{color:G.goldLight,fontFamily:FONT_DISPLAY,fontSize:30,margin:0,fontWeight:700}}>
                     {CAT_ICONS[cat]} {cat}
                   </h2>
-                  <span style={{color:G.textSub,fontSize:12}}>
+                  <span style={{color:"#eadfc6",fontSize:13}}>
                     {filteredItems.length} opcion{filteredItems.length!==1?"es":""}
                   </span>
                 </div>
@@ -1421,8 +1485,8 @@ function App() {
                 )}
 
                 <div className="shk-grid">
-                  {filteredItems.map(item => (
-                    <ProductCard key={item.id} item={item} onOpen={setActiveItem} disabled={isDisabled} />
+                  {filteredItems.map((item, idx) => (
+                    <ProductCard key={`${cat}-${item.id}`} item={item} index={idx} onOpen={setActiveItem} disabled={isDisabled} />
                   ))}
                 </div>
               </main>
