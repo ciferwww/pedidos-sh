@@ -6,9 +6,6 @@ import { genericDescFor } from "./GestorMenu";
 
 // 
 
-const buildMsg = (data) => {
-  return encodeURIComponent(`¡Hola! Mi pedido es el #${data.turno}. ID de rastreo: ${data.orderId}`); };
-
 export default function AppRoot() {
   return (
     <TenantProvider>
@@ -36,6 +33,8 @@ const BOMBA_PRICE     = 165;
 const EXTRA_SUSHI     = 20;
 const EXTRA_PLAT      = 30;
 const SUSHI_EXTRAS    = ["Philadelphia","Gratinado"];
+// Opciones de preparación del rollo (editar aquí si cambian)
+const PREPARACIONES   = ["Natural","Empanizado"];
 
 
 const ALL_TAGS = ["Picante","Popular","Individual"];
@@ -112,7 +111,7 @@ function BannerCierre({ pausado }) {
 // ── barraa de busqueda, no creo dejarla
 function SearchBar({ value, onChange }) {
   return (
-    <div style={{padding:"10px 16px 6px", background:G.warmGray}}>
+    <div style={{padding:"0 0 8px"}}>
       <div style={{position:"relative"}}>
         <span style={{
           position:"absolute", left:12, top:"50%", transform:"translateY(-50%)",
@@ -151,8 +150,8 @@ function SearchBar({ value, onChange }) {
 function TagPills({ active, onChange }) {
   return (
     <div style={{
-      display:"flex", gap:6, padding:"6px 16px 10px",
-      background:G.warmGray, overflowX:"auto", scrollbarWidth:"none"
+      display:"flex", gap:6, padding:"0 0 14px",
+      overflowX:"auto", scrollbarWidth:"none"
     }}>
       {ALL_TAGS.map(tag => {
         const icons = { Picante:"🌶", Popular:"⭐", Individual:"👤" };
@@ -179,232 +178,383 @@ function TagPills({ active, onChange }) {
   );
 }
 
-// ── MenuItem ─────────────────────────────────────────────────────────
-function MenuItem({ item, onAdd, disabled }) {
-  const [open,    setOpen]    = useState(false);
-  const [protein, setProtein] = useState(null);
-  const [sauce,   setSauce]   = useState(null);
-  const [bomba,   setBomba]   = useState(false);
-  const [extras,  setExtras]  = useState([]);
+// ── Estilos de layout del menú ───────────────────────────────────────
+const SHK_CSS = `
+  .shk-inner { max-width:1180px; margin:0 auto; padding:0 16px; }
+  .shk-header { background:${G.dark}; border-bottom:3px solid ${G.gold}; position:sticky; top:0; z-index:150; transition:margin-top .3s; }
+  .shk-header-row { display:flex; align-items:center; gap:12px; height:64px; }
+  .shk-cats { position:sticky; top:64px; z-index:140; background:${G.offWhite}; border-bottom:1px solid ${G.divider}; }
+  .shk-cats-row { display:flex; gap:8px; overflow-x:auto; padding:10px 16px; scrollbar-width:none; max-width:1180px; margin:0 auto; }
+  .shk-cats-row::-webkit-scrollbar { display:none; }
+  .shk-layout { display:grid; grid-template-columns:minmax(0,1fr); gap:24px; padding-top:18px; padding-bottom:110px; }
+  .shk-cartpanel { display:none; position:sticky; top:140px; align-self:start; }
+  .shk-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+  .shk-card { background:${G.cardBg}; border:1px solid ${G.divider}; border-radius:14px; overflow:hidden;
+    display:flex; flex-direction:column; transition:box-shadow .2s, transform .2s; -webkit-tap-highlight-color:transparent; }
+  .shk-card:hover { box-shadow:0 8px 22px rgba(28,18,8,.14); transform:translateY(-2px); }
+  .shk-card-img { position:relative; aspect-ratio:4/3; background:${G.warmGray}; overflow:hidden;
+    display:flex; align-items:center; justify-content:center; }
+  .shk-card-img img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .35s ease; }
+  .shk-card:hover .shk-card-img img { transform:scale(1.07); }
+  .shk-card-name { color:${G.dark}; font-weight:800; font-size:14.5px; margin:0 0 4px; font-family:Georgia,serif; line-height:1.25; }
+  .shk-card-desc { color:${G.textSub}; font-size:12px; margin:0; line-height:1.4;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .shk-sheet-overlay { position:fixed; inset:0; background:rgba(28,18,8,.72); z-index:400;
+    display:flex; align-items:flex-end; justify-content:center; }
+  .shk-sheet { background:${G.offWhite}; width:100%; max-width:540px; max-height:92vh; display:flex; flex-direction:column;
+    border-radius:20px 20px 0 0; overflow:hidden; animation:shkUp .25s ease; }
+  @keyframes shkUp { from{transform:translateY(40px);opacity:0} to{transform:translateY(0);opacity:1} }
+  .shk-opt-row:focus-visible, .shk-card:focus-visible, .shk-cats-row button:focus-visible, button:focus-visible {
+    outline:2px solid ${G.gold}; outline-offset:2px; }
+  @media (min-width:640px) {
+    .shk-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
+    .shk-sheet-overlay { align-items:center; }
+    .shk-sheet { border-radius:20px; }
+  }
+  @media (min-width:960px) {
+    .shk-layout { grid-template-columns:minmax(0,1fr) 340px; padding-bottom:40px; }
+    .shk-cartpanel { display:block; }
+    .shk-cartbar { display:none !important; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shk-sheet, .shk-card, .shk-card-img img { animation:none; transition:none; }
+  }
+`;
+
+const TAG_COLORS = { Picante:"#e74c3c", Popular:"#B8892A", Individual:"#2980b9" };
+const TAG_ICONS  = { Picante:"🌶", Popular:"⭐", Individual:"👤" };
+
+// Resumen corto de las opciones elegidas en un artículo del carrito
+const itemDetail = (i) => [
+  i.protein,
+  i.preparacion,
+  i.sauce,
+  i.bomba && "Bomba",
+  ...(i.extras || []),
+  ...(i.platExtras || []).map(p => `+ ${p}`),
+  i.alga === false && "Sin alga",
+].filter(Boolean).join(", ");
+
+const OptTitle = ({ children, required, hint }) => (
+  <div style={{display:"flex",alignItems:"baseline",gap:8,margin:"0 0 8px",flexWrap:"wrap"}}>
+    <span style={{color:G.dark,fontWeight:800,fontSize:14}}>{children}</span>
+    {required && (
+      <span style={{background:G.dark,color:G.goldLight,fontSize:10,fontWeight:700,
+        padding:"2px 8px",borderRadius:10}}>Obligatorio</span>
+    )}
+    {hint && <span style={{color:G.textSub,fontSize:12}}>{hint}</span>}
+  </div>
+);
+
+// ── Selector de entrega (domicilio / recoger) ────────────────────────
+function DeliveryPicker({ value, onChange }) {
+  const opts = [
+    { val:"domicilio", icon:"🛵", label:"A domicilio", sub:"Te lo llevamos" },
+    { val:"recoger",   icon:"🏪", label:"Recoger",     sub:"Listo en el restaurante" },
+  ];
+  return (
+    <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",padding:"14px 0 2px"}}>
+      <span style={{color:G.dark,fontWeight:800,fontSize:14}}>¿Cómo lo quieres?</span>
+      <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+        {opts.map(o => {
+          const on = value === o.val;
+          return (
+            <button key={o.val} id={`entrega-${o.val}`} onClick={()=>onChange(o.val)} style={{
+              display:"flex",alignItems:"center",gap:8,padding:"8px 14px",borderRadius:12,cursor:"pointer",
+              border:`1.5px solid ${on?G.gold:G.divider}`,
+              background:on?`${G.gold}1f`:G.cardBg, textAlign:"left", transition:"all .15s"
+            }}>
+              <span style={{fontSize:18}}>{o.icon}</span>
+              <span>
+                <span style={{display:"block",color:on?G.goldBg:G.dark,fontWeight:800,fontSize:13}}>{o.label}</span>
+                <span style={{display:"block",color:G.textSub,fontSize:11}}>{o.sub}</span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ── Tarjeta de producto ──────────────────────────────────────────────
+function ProductCard({ item, onOpen, disabled }) {
+  return (
+    <div className="shk-card"
+      onClick={()=>!disabled && onOpen(item)}
+      style={{opacity:disabled?0.55:1, cursor:disabled?"not-allowed":"pointer"}}>
+      <div className="shk-card-img">
+        {item.imagen
+          ? <img src={item.imagen} alt={item.name} loading="lazy" />
+          : <span style={{fontSize:42}}>{CAT_ICONS[item.categoria] || "🍽️"}</span>}
+        {item.tags?.length > 0 && (
+          <div style={{position:"absolute",top:8,left:8,display:"flex",gap:4,flexWrap:"wrap"}}>
+            {item.tags.map(t => (
+              <span key={t} style={{background:"rgba(28,18,8,.82)",color:"#fff",borderRadius:10,
+                padding:"2px 8px",fontSize:10,fontWeight:700}}>{TAG_ICONS[t]} {t}</span>
+            ))}
+          </div>
+        )}
+      </div>
+      <div style={{padding:"10px 12px 12px",display:"flex",flexDirection:"column",flex:1}}>
+        <p className="shk-card-name">{item.name}</p>
+        <p className="shk-card-desc">{item.desc || genericDescFor(item.categoria)}</p>
+        <div style={{marginTop:"auto",paddingTop:10,display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
+          <span style={{color:G.dark,fontWeight:900,fontSize:16,fontFamily:"Georgia,serif"}}>${item.price}</span>
+          <button id={`add-${item.id}`} disabled={disabled}
+            onClick={e=>{ e.stopPropagation(); if(!disabled) onOpen(item); }}
+            style={{padding:"6px 14px",borderRadius:9,border:`1.5px solid ${G.gold}`,background:G.gold,
+              color:G.dark,fontSize:12,fontWeight:800,cursor:disabled?"not-allowed":"pointer"}}>
+            Pedir
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Ventana del producto (opciones, nota, cantidad) ──────────────────
+function ProductSheet({ item, onAdd, onClose, disabled }) {
+  const [protein,    setProtein]    = useState(null);
+  const [sauce,      setSauce]      = useState(null);
+  const [bomba,      setBomba]      = useState(false);
+  const [extras,     setExtras]     = useState([]);
   const [platExtras, setPlatExtras] = useState([]);
-  const [note,    setNote]    = useState("");
-  const [qty,     setQty]     = useState(1);
-  const [alga, setAlga] = useState(true);
-  const [preparacion, setPreparacion] = useState(null);
+  const [alga,       setAlga]       = useState(true);
+  const [preparacion,setPreparacion]= useState(null);
+  const [note,       setNote]       = useState("");
+  const [qty,        setQty]        = useState(1);
+  const [error,      setError]      = useState("");
 
-  const toggleSushiExtra = (e) =>
-    setExtras(prev => prev.includes(e) ? prev.filter(x=>x!==e) : [...prev,e]);
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const togglePlatExtra = (p) =>
-    setPlatExtras(prev => prev.includes(p) ? prev.filter(x=>x!==p) : [...prev,p]);
+  const toggle = (setter) => (v) => setter(prev => prev.includes(v) ? prev.filter(x=>x!==v) : [...prev, v]);
 
   const extraCost = (item.isSushi ? extras.length * EXTRA_SUSHI : 0)
                   + (item.hasExtras ? platExtras.length * EXTRA_PLAT : 0)
                   + (bomba ? BOMBA_PRICE : 0);
-  const price = item.price + extraCost;
-  const total = price * qty;
-
-  const doAdd = () => {
-    if (disabled) return;
-    if (item.hasProtein && !protein)       { alert("Elige una proteína."); return; }
-    if (item.hasBurgerProtein && !protein) { alert("Elige la carne de tu hamburguesa."); return; }
-    if (item.sauceOptions && !sauce)       { alert("Elige una salsa."); return; }
-    if (item.isSushi && !preparacion)      { alert("Elige una preparación para tu sushi."); return; }
-    onAdd({ ...item, protein, sauce, bomba, extras, platExtras, alga: item.isSushi ? alga : null, preparacion: item.isSushi ? preparacion : null, note, qty, totalPrice:total });
-    setOpen(false); setProtein(null); setSauce(null);
-    setBomba(false); setExtras([]); setPlatExtras([]); setAlga(true); setPreparacion(null); setNote(""); setQty(1);
-  };
+  const total = (item.price + extraCost) * qty;
 
   const proteins = item.hasBurgerProtein ? PROTEINS_BURGER
                  : item.hasProtein       ? PROTEINS_SUSHI
                  : [];
 
+  const doAdd = () => {
+    if (disabled) return;
+    if (item.hasProtein && !protein)       return setError("Elige una proteína.");
+    if (item.hasBurgerProtein && !protein) return setError("Elige la carne de tu hamburguesa.");
+    if (item.sauceOptions && !sauce)       return setError("Elige una salsa.");
+    if (item.isSushi && !preparacion)      return setError("Elige cómo quieres tu rollo.");
+    onAdd({
+      ...item, protein, sauce, bomba, extras, platExtras,
+      alga: item.isSushi ? alga : null,
+      preparacion: item.isSushi ? preparacion : null,
+      note, qty, totalPrice: total,
+    });
+    onClose();
+  };
+
   return (
-    <div className="menu-item-card" style={{
-      background:G.cardBg, borderRadius:10,
-      border:`1px solid ${open?G.gold:G.divider}`,
-      marginBottom:8, overflow:"hidden",
-      boxShadow:open?`0 2px 12px ${G.gold}22`:"0 1px 3px #0001",
-      transition:"border-color .2s, box-shadow .2s",
-      opacity: disabled ? 0.55 : 1
-    }}>
-      <div style={{display:"flex",alignItems:"flex-start",padding:"13px 14px",gap:10}}>
-        {item.imagen && (
-          <div style={{
-            width:64, height:64, borderRadius:9, overflow:"hidden", flexShrink:0,
-            background:G.warmGray,
-          }}>
-            <img src={item.imagen} alt={item.name} className="menu-item-img" style={{
-              width:"100%", height:"100%", objectFit:"cover", display:"block",
-              transition:"transform .35s ease",
-            }} />
+    <div className="shk-sheet-overlay" onClick={onClose}>
+      <div className="shk-sheet" onClick={e=>e.stopPropagation()}>
+        {/* Cabecera con foto */}
+        <div style={{position:"relative",flexShrink:0}}>
+          {item.imagen ? (
+            <img src={item.imagen} alt={item.name}
+              style={{width:"100%",height:190,objectFit:"cover",display:"block"}} />
+          ) : (
+            <div style={{height:90,background:G.warmGray,display:"flex",alignItems:"center",
+              justifyContent:"center",fontSize:40}}>{CAT_ICONS[item.categoria] || "🍽️"}</div>
+          )}
+          <button onClick={onClose} aria-label="Cerrar" style={{
+            position:"absolute",top:10,right:10,width:34,height:34,borderRadius:"50%",border:"none",
+            background:"rgba(28,18,8,.8)",color:"#fff",fontSize:16,cursor:"pointer"}}>✕</button>
+        </div>
+
+        <div style={{overflowY:"auto",padding:"16px 18px 8px",flex:1}}>
+          <div style={{display:"flex",justifyContent:"space-between",gap:12,alignItems:"flex-start"}}>
+            <h3 style={{margin:0,color:G.dark,fontFamily:"Georgia,serif",fontSize:20,lineHeight:1.2}}>{item.name}</h3>
+            <span style={{color:G.gold,fontWeight:900,fontSize:19,fontFamily:"Georgia,serif"}}>${item.price}</span>
           </div>
-        )}
-        <div style={{flex:1}}>
-          <p style={{color:G.gold,fontWeight:800,fontSize:14.5,margin:"0 0 3px",
-            fontFamily:"Georgia,serif"}}>{item.name}</p>
-          <p style={{color:G.textSub,fontSize:12,margin:0,lineHeight:1.45}}>
-            {item.desc || genericDescFor(item.categoria)}</p>
-          {item.tags?.length > 0 && (
-            <div style={{display:"flex",gap:4,marginTop:5,flexWrap:"wrap"}}>
-              {item.tags.map(t => {
-                const colors = { Picante:"#e74c3c", Popular:"#B8892A", Individual:"#2980b9" };
-                const icons  = { Picante:"🌶", Popular:"⭐", Individual:"👤" };
-                return (
-                  <span key={t} style={{
-                    background:`${colors[t]}18`,color:colors[t],
-                    borderRadius:10,padding:"1px 7px",fontSize:10,fontWeight:800,
-                    border:`1px solid ${colors[t]}33`
-                  }}>{icons[t]} {t}</span>
-                );
-              })}
-            </div>
-          )}
-        </div>
-        <div style={{display:"flex",flexDirection:"column",alignItems:"flex-end",gap:6,minWidth:66}}>
-          <p style={{color:G.dark,fontWeight:900,fontSize:15.5,margin:0,
-            fontFamily:"Georgia,serif"}}>${item.price}</p>
-          <button
-            id={`add-${item.id}`}
-            disabled={disabled}
-            onClick={()=>!disabled && setOpen(!open)}
-            style={{
-              padding:"5px 13px",borderRadius:8,
-              border:`1.5px solid ${G.gold}`,
-              background:open?G.gold:"transparent",
-              color:open?G.dark:G.gold,
-              fontSize:12,fontWeight:800,
-              cursor:disabled?"not-allowed":"pointer",
-              opacity: disabled ? 0.5 : 1
-            }}>{open?"Cerrar":"+ Pedir"}</button>
-        </div>
-      </div>
+          <p style={{color:G.textSub,fontSize:13,margin:"6px 0 0",lineHeight:1.5}}>
+            {item.desc || genericDescFor(item.categoria)}
+          </p>
 
-      {open && (
-        <div style={{padding:"0 14px 14px",borderTop:`1px solid ${G.divider}`}}>
-
-          {proteins.length>0 && (
-            <div style={{marginTop:12}}>
-              <Label>{item.hasBurgerProtein?"Carne":"Proteína"}</Label>
-              <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
-                {proteins.map(p=>(
-                  <Chip key={p} label={p} active={protein===p} onClick={()=>setProtein(p)} />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {item.sauceOptions && (
-            <div style={{marginTop:12}}>
-              <Label>Salsa</Label>
-              <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
-                {(item.sauceOptions === "roll" ? SAUCES_ROLL : SAUCES_BONELESS).map(s=>(
-                  <Chip key={s} label={s} active={sauce===s} onClick={()=>setSauce(s)} />
+          {proteins.length > 0 && (
+            <div style={{marginTop:18}}>
+              <OptTitle required>{item.hasBurgerProtein ? "Carne" : "Proteína"}</OptTitle>
+              <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
+                {proteins.map(p => (
+                  <Chip key={p} label={p} active={protein===p} onClick={()=>{setProtein(p);setError("");}} />
                 ))}
               </div>
             </div>
           )}
 
           {item.isSushi && (
-            <div style={{marginTop:12}}>
-              <Label>Ingredientes extra (+${EXTRA_SUSHI} c/u)</Label>
-              <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
-                {SUSHI_EXTRAS.map(e=>(
-                  <Chip key={e} label={e} active={extras.includes(e)}
-                    onClick={()=>toggleSushiExtra(e)} small />
+            <div style={{marginTop:18}}>
+              <OptTitle required>Preparación</OptTitle>
+              <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
+                {PREPARACIONES.map(p => (
+                  <Chip key={p} label={p} active={preparacion===p} onClick={()=>{setPreparacion(p);setError("");}} />
                 ))}
-                <div style={{marginTop:10,display:"flex",alignItems:"center",gap:8}}>
-                  <Label>Alga</Label>
-                  <div style={{display:"flex",gap:6}}>
-                    <Chip label="🌿 Con alga" active={alga===true}  onClick={()=>setAlga(true)} />
-                    <Chip label="Sin alga"   active={alga===false} onClick={()=>setAlga(false)} />
-                  </div>
-                </div>
-              </div>
-              <div style={{marginTop:8}}>
-                <Chip label={`💣 Convertir en Bomba +$${BOMBA_PRICE}`}
-                  active={bomba} onClick={()=>setBomba(!bomba)} danger />
-                {bomba && <p style={{color:G.textSub,fontSize:11,marginTop:4}}>
-                  + Philadelphia, aguacate y pepino por fuera</p>}
               </div>
             </div>
+          )}
+
+          {item.sauceOptions && (
+            <div style={{marginTop:18}}>
+              <OptTitle required>Salsa</OptTitle>
+              <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+                {(item.sauceOptions === "roll" ? SAUCES_ROLL : SAUCES_BONELESS).map(s => (
+                  <Chip key={s} label={s} active={sauce===s} onClick={()=>{setSauce(s);setError("");}} />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {item.isSushi && (
+            <>
+              <div style={{marginTop:18}}>
+                <OptTitle hint={`+$${EXTRA_SUSHI} cada uno`}>Ingredientes extra</OptTitle>
+                <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+                  {SUSHI_EXTRAS.map(e => (
+                    <Chip key={e} label={e} active={extras.includes(e)} onClick={()=>toggle(setExtras)(e)} />
+                  ))}
+                </div>
+              </div>
+              <div style={{marginTop:18}}>
+                <OptTitle>Alga</OptTitle>
+                <div style={{display:"flex",gap:6}}>
+                  <Chip label="Con alga" active={alga===true}  onClick={()=>setAlga(true)} />
+                  <Chip label="Sin alga" active={alga===false} onClick={()=>setAlga(false)} />
+                </div>
+              </div>
+              <div style={{marginTop:18}}>
+                <Chip label={`💣 Convertir en Bomba +$${BOMBA_PRICE}`} active={bomba} onClick={()=>setBomba(!bomba)} danger />
+                {bomba && <p style={{color:G.textSub,fontSize:12,margin:"6px 0 0"}}>
+                  Va con Philadelphia, aguacate y pepino por fuera.</p>}
+              </div>
+            </>
           )}
 
           {item.hasExtras && (
-            <div style={{marginTop:12,background:"#fff8ee",borderRadius:8,padding:"10px 12px",
-              border:`1px solid ${G.divider}`}}>
-              <Label>Proteína extra (+${EXTRA_PLAT} c/u)</Label>
-              <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>
-                {PROTEINS_PLAT.map(p=>(
-                  <Chip key={p} label={p} active={platExtras.includes(p)}
-                    onClick={()=>togglePlatExtra(p)} small />
+            <div style={{marginTop:18,background:"#fff8ee",borderRadius:10,padding:"12px 14px",border:`1px solid ${G.divider}`}}>
+              <OptTitle hint={`+$${EXTRA_PLAT} cada una`}>Proteína extra</OptTitle>
+              <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+                {PROTEINS_PLAT.map(p => (
+                  <Chip key={p} label={p} active={platExtras.includes(p)} onClick={()=>toggle(setPlatExtras)(p)} />
                 ))}
               </div>
-              {platExtras.length>0 && (
-                <p style={{color:G.gold,fontSize:11,margin:"6px 0 0",fontWeight:700}}>
-                  +${platExtras.length*EXTRA_PLAT} por {platExtras.join(", ")}
-                </p>
-              )}
             </div>
           )}
 
-          <div style={{marginTop:12}}>
-            <Label>Nota especial</Label>
-            <textarea value={note} onChange={e=>setNote(e.target.value)}
-              placeholder="Sin picante, extra queso, sin cebolla…" rows={2}
-              style={{width:"100%",background:"#fff",border:`1px solid ${G.divider}`,
-                borderRadius:8,color:G.textMain,fontSize:13,padding:"8px 10px",
-                resize:"none",boxSizing:"border-box",fontFamily:"inherit"}} />
-          </div>
-
-          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginTop:12}}>
-            <div style={{display:"flex",alignItems:"center",gap:8}}>
-              <button onClick={()=>setQty(Math.max(1,qty-1))} style={qBtn(G)}>−</button>
-              <span style={{fontWeight:800,color:G.dark,minWidth:18,textAlign:"center"}}>{qty}</span>
-              <button onClick={()=>setQty(qty+1)} style={qBtn(G)}>+</button>
-            </div>
-            <div style={{textAlign:"center"}}>
-              <p style={{color:G.textSub,fontSize:10,margin:0}}>TOTAL</p>
-              <p style={{color:G.gold,fontWeight:900,fontSize:17,margin:0,
-                fontFamily:"Georgia,serif"}}>${total}</p>
-            </div>
-            <button id={`confirm-add-${item.id}`} onClick={doAdd} disabled={disabled} style={{
-              padding:"9px 18px",borderRadius:9,border:"none",
-              background:G.gold,color:G.dark,fontWeight:900,fontSize:13,
-              cursor:disabled?"not-allowed":"pointer",
-              opacity:disabled?0.5:1
-            }}>✓ Agregar</button>
+          <div style={{marginTop:18}}>
+            <OptTitle>Instrucciones especiales</OptTitle>
+            <textarea value={note} onChange={e=>setNote(e.target.value)} rows={2}
+              placeholder="Sin picante, extra queso, sin cebolla…"
+              style={{width:"100%",background:"#fff",border:`1px solid ${G.divider}`,borderRadius:10,
+                color:G.textMain,fontSize:13,padding:"9px 11px",resize:"none",boxSizing:"border-box",fontFamily:"inherit"}} />
           </div>
         </div>
-      )}
+
+        {/* Pie fijo: error, cantidad y botón */}
+        <div style={{padding:"10px 18px 16px",borderTop:`1px solid ${G.divider}`,background:G.cardBg,flexShrink:0}}>
+          {error && (
+            <p role="alert" style={{color:"#c0392b",fontSize:13,fontWeight:700,margin:"0 0 8px"}}>{error}</p>
+          )}
+          <div style={{display:"flex",alignItems:"center",gap:14}}>
+            <div style={{display:"flex",alignItems:"center",gap:10}}>
+              <button onClick={()=>setQty(Math.max(1,qty-1))} aria-label="Menos" style={qBtn(G)}>−</button>
+              <span style={{fontWeight:800,color:G.dark,minWidth:20,textAlign:"center",fontSize:16}}>{qty}</span>
+              <button onClick={()=>setQty(qty+1)} aria-label="Más" style={qBtn(G)}>+</button>
+            </div>
+            <button id={`confirm-add-${item.id}`} onClick={doAdd} disabled={disabled} style={{
+              flex:1,padding:"13px 18px",borderRadius:12,border:"none",background:G.gold,color:G.dark,
+              fontWeight:900,fontSize:15,cursor:disabled?"not-allowed":"pointer",opacity:disabled?0.5:1,
+              display:"flex",justifyContent:"space-between"}}>
+              <span>Agregar al pedido</span><span>${total}</span>
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
 
+// ── Carrito lateral (solo escritorio) ────────────────────────────────
+function CartPanel({ cart, total, count, onRemove, onCheckout, disabled }) {
+  return (
+    <aside className="shk-cartpanel">
+      <div style={{background:G.cardBg,border:`1px solid ${G.divider}`,borderRadius:16,overflow:"hidden"}}>
+        <div style={{background:G.dark,padding:"12px 16px",borderBottom:`2px solid ${G.gold}`}}>
+          <p style={{color:G.goldLight,fontFamily:"Georgia,serif",fontWeight:900,fontSize:16,margin:0}}>
+            Tu pedido{count>0 ? ` (${count})` : ""}
+          </p>
+        </div>
+        <div style={{padding:"12px 16px",maxHeight:"46vh",overflowY:"auto"}}>
+          {cart.length === 0 ? (
+            <p style={{color:G.textSub,fontSize:13,margin:"6px 0",lineHeight:1.5}}>
+              Todavía no agregas nada. Elige un platillo del menú para empezar.
+            </p>
+          ) : cart.map((it, i) => (
+            <div key={i} style={{display:"flex",gap:8,padding:"8px 0",borderBottom:i<cart.length-1?`1px solid ${G.divider}`:"none"}}>
+              <div style={{flex:1,minWidth:0}}>
+                <p style={{margin:0,color:G.dark,fontWeight:800,fontSize:13}}>{it.qty}× {it.name}</p>
+                {itemDetail(it) && <p style={{margin:"2px 0 0",color:G.textSub,fontSize:11,lineHeight:1.4}}>{itemDetail(it)}</p>}
+              </div>
+              <div style={{textAlign:"right"}}>
+                <p style={{margin:0,color:G.dark,fontWeight:800,fontSize:13}}>${it.totalPrice}</p>
+                <button onClick={()=>onRemove(i)} style={{background:"none",border:"none",color:"#c0392b",
+                  fontSize:11,fontWeight:700,cursor:"pointer",padding:0,marginTop:2}}>Quitar</button>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div style={{padding:"12px 16px 16px",borderTop:`1px solid ${G.divider}`}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",marginBottom:10}}>
+            <span style={{color:G.textSub,fontSize:13,fontWeight:700}}>Subtotal</span>
+            <span style={{color:G.gold,fontWeight:900,fontSize:20,fontFamily:"Georgia,serif"}}>${total}</span>
+          </div>
+          <button id="btn-ver-pedido-panel" onClick={onCheckout} disabled={!count||disabled} style={{
+            width:"100%",padding:"12px",borderRadius:11,border:"none",background:G.gold,color:G.dark,
+            fontWeight:900,fontSize:14,cursor:(!count||disabled)?"not-allowed":"pointer",
+            opacity:(!count||disabled)?0.5:1}}>
+            Continuar con el pedido
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
 const qBtn = (G) => ({
-  width:28,height:28,borderRadius:"50%",
+  width:32,height:32,borderRadius:"50%",
   border:`1.5px solid ${G.divider}`,background:"#fff",
-  color:G.dark,fontSize:16,cursor:"pointer",
+  color:G.dark,fontSize:17,cursor:"pointer",
   display:"flex",alignItems:"center",justifyContent:"center"
 });
 
-// ── CartBar ──────────────────────────────────────────────────────────
+// ── Barra inferior del carrito (celular) ─────────────────────────────
 function CartBar({ count, total, onClick }) {
   if (!count) return null;
   return (
-    <div style={{position:"fixed",bottom:0,left:0,right:0,
-      background:G.dark,borderTop:`2px solid ${G.gold}`,
-      padding:"12px 20px",zIndex:200,maxWidth:640,margin:"0 auto",
+    <div className="shk-cartbar" style={{position:"fixed",bottom:0,left:0,right:0,
+      background:G.dark,borderTop:`2px solid ${G.gold}`,padding:"12px 20px",zIndex:200,
       display:"flex",alignItems:"center",justifyContent:"space-between"}}>
       <div>
         <p style={{color:"#aaa",fontSize:11,margin:0}}>{count} artículo{count!==1?"s":""}</p>
-        <p style={{color:G.goldLight,fontWeight:900,fontSize:19,margin:0,
-          fontFamily:"Georgia,serif"}}>${total}</p>
+        <p style={{color:G.goldLight,fontWeight:900,fontSize:19,margin:0,fontFamily:"Georgia,serif"}}>${total}</p>
       </div>
       <button id="btn-ver-pedido" onClick={onClick} style={{
-        background:G.gold,border:"none",borderRadius:11,
-        color:G.dark,fontWeight:900,fontSize:14,
-        padding:"10px 22px",cursor:"pointer"}}>Ver pedido →</button>
+        background:G.gold,border:"none",borderRadius:11,color:G.dark,
+        fontWeight:900,fontSize:14,padding:"10px 22px",cursor:"pointer"}}>Ver pedido →</button>
     </div>
   );
 }
@@ -555,11 +705,11 @@ function SummaryRow({ label, value }) {
 }
 
 // ── OrderModal 
-function OrderModal({ items, onClose, onSend, onRemove, disabled }) {
+function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDelivery, suggestions = [], onQuickAdd }) {
   const { configDocRef } = useTenant();
   const [name,     setName]     = useState("");
   const [phone,    setPhone]    = useState("");
-  const [delivery, setDelivery] = useState(null);
+  const [delivery, setDelivery] = useState(initialDelivery || null);
   const [address,  setAddress]  = useState("");
   const [payment,  setPayment]  = useState(null);
   const [step,     setStep]     = useState(1);
@@ -695,6 +845,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled }) {
                     </div>
                   </div>
                   {item.protein&&<p style={{color:G.textSub,fontSize:12,margin:"3px 0 0"}}>Proteína: {item.protein}</p>}
+                  {item.preparacion&&<p style={{color:G.textSub,fontSize:12,margin:"2px 0 0"}}>Preparación: {item.preparacion}</p>}
                   {item.sauce&&<p style={{color:G.textSub,fontSize:12,margin:"2px 0 0"}}>Salsa: {item.sauce}</p>}
                   {item.extras?.length>0&&<p style={{color:G.textSub,fontSize:12,margin:"2px 0 0"}}>Extras: {item.extras.join(", ")}</p>}
                   {item.platExtras?.length>0&&<p style={{color:G.textSub,fontSize:12,margin:"2px 0 0"}}>Proteína extra: {item.platExtras.join(", ")}</p>}
@@ -711,6 +862,26 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled }) {
                 <p style={{color:G.gold,fontWeight:900,fontSize:20,margin:0,
                   fontFamily:"Georgia,serif"}}>${subtotal}</p>
               </div>
+              {suggestions.length>0 && onQuickAdd && (
+                <div style={{marginTop:16}}>
+                  <p style={{color:G.dark,fontWeight:800,fontSize:14,margin:"0 0 2px"}}>¿Algún otro antojo?</p>
+                  <p style={{color:G.textSub,fontSize:12,margin:"0 0 8px"}}>Agrégalo con un toque.</p>
+                  <div style={{display:"flex",gap:8,overflowX:"auto",paddingBottom:4}}>
+                    {suggestions.map(s=>(
+                      <div key={s.id} style={{minWidth:132,background:G.cardBg,border:`1px solid ${G.divider}`,
+                        borderRadius:10,padding:"9px 10px",display:"flex",flexDirection:"column",gap:6}}>
+                        <p style={{margin:0,color:G.dark,fontWeight:800,fontSize:12,lineHeight:1.25}}>{s.name}</p>
+                        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginTop:"auto"}}>
+                          <span style={{color:G.gold,fontWeight:900,fontSize:13}}>${s.price}</span>
+                          <button onClick={()=>onQuickAdd(s)} style={{padding:"3px 10px",borderRadius:7,
+                            border:`1.5px solid ${G.gold}`,background:"transparent",color:G.gold,
+                            fontWeight:800,fontSize:12,cursor:"pointer"}}>+ Agregar</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               <button id="btn-continuar-datos" onClick={()=>setStep(2)} style={nextBtn(G)}>Continuar →</button>
             </>
           )}
@@ -799,7 +970,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled }) {
                 <div key={i} style={{display:"flex",justifyContent:"space-between",marginBottom:4}}>
                   <span style={{color:G.dark,fontSize:13}}>
                     {item.qty>1&&`${item.qty}× `}{item.name}
-                    {item.bomba&&" · Bomba"}{item.protein&&` (${item.protein})`}
+                    {item.bomba&&" · Bomba"}{item.protein&&` (${item.protein})`}{item.preparacion&&` · ${item.preparacion}`}
                   </span>
                   <span style={{color:G.gold,fontWeight:800,fontSize:13}}>${item.totalPrice}</span>
                 </div>
@@ -909,6 +1080,8 @@ function App() {
   const [showModal, setShowModal] = useState(false);
   const [search,    setSearch]    = useState("");
   const [activeTags,setActiveTags]= useState([]);
+  const [entrega,   setEntrega]   = useState(null);
+  const [activeItem,setActiveItem]= useState(null);
   const [menu,      setMenu]      = useState({});
   const [menuLoading, setMenuLoading] = useState(true);
   const audioUnlockedRef = useRef(false);
@@ -984,6 +1157,18 @@ function App() {
     return matchSearch && matchTags;
   });
 
+  // Sugerencias del carrito: productos sin opciones obligatorias que aún no están en el pedido
+  const cartIds = new Set(cart.map(i => i.id));
+  const suggestions = Object.values(menu).flat().filter(i =>
+    ["Bebidas","Botanas","Entradas"].includes(i.categoria) &&
+    !i.isSushi && !i.hasProtein && !i.hasBurgerProtein && !i.sauceOptions && !i.hasExtras &&
+    !cartIds.has(i.id)
+  ).slice(0, 4);
+  const quickAdd = (i) => addToCart({
+    ...i, protein:null, sauce:null, bomba:false, extras:[], platExtras:[],
+    alga:null, preparacion:null, note:"", qty:1, totalPrice:i.price,
+  });
+
   const buildMsg = ({ name, phone, delivery, address, payment, deliveryCost, total, turno, orderId }) => {
     const nombreNegocio = (brand?.nombre || "PEDIDO").toUpperCase();
     let msg = `*NUEVO PEDIDO — ${nombreNegocio}*\n`;
@@ -999,6 +1184,7 @@ function App() {
       if(item.bomba) msg+=` (BOMBA)`;
       msg += ` × ${item.qty} — $${item.totalPrice}\n`;
       if(item.protein) msg+=`   • Proteína: ${item.protein}\n`;
+      if(item.preparacion) msg+=`   • Preparación: ${item.preparacion}\n`;
       if(item.sauce)   msg+=`   • Salsa: ${item.sauce}\n`;
       if(item.extras?.length) msg+=`   • Extras: ${item.extras.join(", ")}\n`;
       if(item.platExtras?.length) msg+=`   • Proteína extra: ${item.platExtras.join(", ")}\n`;
@@ -1121,13 +1307,9 @@ function App() {
     <div
       onClick={handleFirstInteraction}
       style={{background:G.offWhite,minHeight:"100vh",
-        fontFamily:"'Segoe UI',system-ui,sans-serif",maxWidth:640,margin:"0 auto"}}>
+        fontFamily:"'Segoe UI',system-ui,sans-serif"}}>
 
-      <style>{`
-        .menu-item-card:hover .menu-item-img,
-        .menu-item-card:active .menu-item-img { transform: scale(1.1); }
-        .menu-item-card { -webkit-tap-highlight-color: transparent; }
-      `}</style>
+      <style>{SHK_CSS}</style>
 
       {/* SI HAY PEDIDO ACTIVO MUESTRA EL RASTREADOR */}
       {trackingOrderId && <OrderTracker orderId={trackingOrderId} onClose={() => {
@@ -1139,110 +1321,131 @@ function App() {
           localStorage.removeItem("cartBackup");
         }
       }} />}
-      
+
       {/* SI NO HAY PEDIDO, MUESTRA EL MENÚ */}
       {!trackingOrderId && <>
         {isDisabled && <BannerCierre pausado={pausado} />}
 
         {/* Header */}
-        <div style={{
-          background:G.dark,padding:"18px 20px 14px",
-          borderBottom:`3px solid ${G.gold}`,
-          position:"sticky",top:0,zIndex:150,
-          marginTop: isDisabled ? 64 : 0,
-          transition:"margin-top .3s"
-        }}>
-          <div style={{display:"flex",alignItems:"center"}}>
+        <header className="shk-header" style={{marginTop: isDisabled ? 64 : 0}}>
+          <div className="shk-inner shk-header-row">
             <div>
-              <p style={{color:G.gold,fontFamily:"Georgia,serif",
-                fontSize:22,fontWeight:900,margin:0,letterSpacing:2}}>SHEKINAH</p>
-              <p style={{color:`${G.goldLight}88`,fontSize:9,margin:0,
-                letterSpacing:3,fontWeight:600}}>RESTAURANT · EL SABOR A GLORIA</p>
+              <p style={{color:G.gold,fontFamily:"Georgia,serif",fontSize:22,fontWeight:900,
+                margin:0,letterSpacing:2,lineHeight:1.1}}>{(brand?.nombre || "Shekinah").toUpperCase()}</p>
+              <p style={{color:`${G.goldLight}88`,fontSize:9,margin:0,letterSpacing:2,fontWeight:600}}>
+                {brand?.slogan || "RESTAURANT · EL SABOR A GLORIA"}</p>
             </div>
-            {cartCount>0&&(
+            {cartCount>0 && (
               <button id="btn-header-carrito" onClick={()=>setShowModal(true)} style={{
                 marginLeft:"auto",background:G.gold,border:"none",borderRadius:10,
-                padding:"6px 14px",cursor:"pointer",display:"flex",alignItems:"center",gap:7}}>
+                padding:"7px 14px",cursor:"pointer",display:"flex",alignItems:"center",gap:7}}>
                 <span style={{fontSize:13}}>🛒</span>
                 <span style={{color:G.dark,fontWeight:900,fontSize:13}}>{cartCount} · ${cartTotal}</span>
               </button>
             )}
           </div>
-        </div>
+        </header>
 
-        {/* Bomba banner */}
-        <div style={{background:G.dark,padding:"8px 20px",borderBottom:"1px solid #333"}}>
-          <p style={{color:"#ddd",fontSize:12,margin:0}}>
-            💣 <span style={{color:G.goldLight,fontWeight:700}}>Convierte cualquier rollo en BOMBA</span>
-            {" "}por solo $165 · Philadelphia, aguacate y pepino
-          </p>
-        </div>
-
-        {/* Tabs */}
         {menuLoading ? (
-          <div style={{textAlign:"center",padding:"48px 20px"}}>
+          <div style={{textAlign:"center",padding:"60px 20px"}}>
             <p style={{fontSize:28,margin:"0 0 8px"}}>🍽️</p>
             <p style={{color:G.textSub,fontSize:13}}>Cargando menú…</p>
           </div>
         ) : categories.length === 0 ? (
-          <div style={{textAlign:"center",padding:"48px 20px"}}>
+          <div style={{textAlign:"center",padding:"60px 20px"}}>
             <p style={{color:G.textSub,fontSize:14,fontWeight:700,margin:"0 0 4px"}}>Menú no disponible</p>
             <p style={{color:G.textSub,fontSize:12}}>Por favor intenta más tarde o contáctanos por WhatsApp.</p>
           </div>
         ) : (
           <>
-        <div style={{display:"flex",overflowX:"auto",gap:0,
-          background:G.warmGray,borderBottom:`2px solid ${G.divider}`,
-          scrollbarWidth:"none",padding:"0 4px"}}>
-          {categories.map(c=>(
-            <button key={c} id={`tab-${c}`} onClick={()=>{setCat(c);setSearch("");setActiveTags([]);}} style={{
-              padding:"11px 14px",border:"none",
-              borderBottom:`3px solid ${cat===c?G.gold:"transparent"}`,
-              background:"transparent",color:cat===c?G.gold:G.textSub,
-              fontWeight:700,fontSize:12,cursor:"pointer",whiteSpace:"nowrap",transition:"all .15s"
-            }}>{CAT_ICONS[c]} {c}</button>
-          ))}
-        </div>
-
-        {/* Search + Tag pills */}
-        <SearchBar value={search} onChange={setSearch} />
-        <TagPills active={activeTags} onChange={setActiveTags} />
-
-        {/* Menu */}
-        <div style={{padding:"16px",paddingBottom:cartCount?100:24}}>
-          <div style={{background:G.goldBg,borderRadius:6,padding:"7px 14px",
-            marginBottom:14,display:"inline-block"}}>
-            <p style={{color:"#fff",fontWeight:900,fontSize:17,
-              fontFamily:"Georgia,serif",margin:0}}>{CAT_ICONS[cat]} {cat}</p>
-          </div>
-          {cat==="Sushi"&&(
-            <div style={{background:"#1C1208",borderRadius:8,padding:"9px 13px",marginBottom:14}}>
-              <p style={{color:"#eee",fontSize:12,margin:0}}>
-                Todos los rollos incluyen <strong style={{color:G.goldLight}}>queso Philadelphia, aguacate y pepino</strong>.
-                {" "}Ingrediente extra: <strong style={{color:G.goldLight}}>+${EXTRA_SUSHI}</strong>.
-              </p>
+            {/* Entrega + promo de bomba */}
+            <div className="shk-inner">
+              <DeliveryPicker value={entrega} onChange={setEntrega} />
+              <div style={{background:G.dark,borderRadius:12,padding:"10px 16px",margin:"12px 0 14px"}}>
+                <p style={{color:"#ddd",fontSize:12,margin:0,lineHeight:1.5}}>
+                  💣 <span style={{color:G.goldLight,fontWeight:700}}>Convierte cualquier rollo en BOMBA</span>
+                  {" "}por solo ${BOMBA_PRICE}, con Philadelphia, aguacate y pepino.
+                </p>
+              </div>
             </div>
-          )}
-          {filteredItems.length === 0 && (
-            <div style={{textAlign:"center",padding:"40px 20px"}}>
-              <p style={{fontSize:32,margin:"0 0 8px"}}>🔍</p>
-              <p style={{color:G.textSub,fontSize:14}}>Sin resultados para "{search}"</p>
+
+            {/* Categorías (se quedan fijas al bajar) */}
+            <nav className="shk-cats">
+              <div className="shk-cats-row">
+                {categories.map(c => {
+                  const on = cat === c;
+                  return (
+                    <button key={c} id={`tab-${c}`}
+                      onClick={()=>{setCat(c);setSearch("");setActiveTags([]);}}
+                      style={{
+                        padding:"8px 16px",borderRadius:22,cursor:"pointer",whiteSpace:"nowrap",
+                        border:`1.5px solid ${on?G.gold:G.divider}`,
+                        background:on?G.gold:"#fff",color:on?G.dark:G.textSub,
+                        fontWeight:700,fontSize:13,transition:"all .15s"
+                      }}>{CAT_ICONS[c]} {c}</button>
+                  );
+                })}
+              </div>
+            </nav>
+
+            <div className="shk-inner shk-layout">
+              <main>
+                <SearchBar value={search} onChange={setSearch} />
+                <TagPills active={activeTags} onChange={setActiveTags} />
+
+                <div style={{display:"flex",alignItems:"baseline",justifyContent:"space-between",marginBottom:12}}>
+                  <h2 style={{color:G.dark,fontFamily:"Georgia,serif",fontSize:22,margin:0}}>
+                    {CAT_ICONS[cat]} {cat}
+                  </h2>
+                  <span style={{color:G.textSub,fontSize:12}}>
+                    {filteredItems.length} opcion{filteredItems.length!==1?"es":""}
+                  </span>
+                </div>
+
+                {cat==="Sushi" && (
+                  <div style={{background:G.dark,borderRadius:10,padding:"10px 14px",marginBottom:14}}>
+                    <p style={{color:"#eee",fontSize:12,margin:0,lineHeight:1.5}}>
+                      Todos los rollos incluyen <strong style={{color:G.goldLight}}>queso Philadelphia, aguacate y pepino</strong>.
+                      {" "}Ingrediente extra: <strong style={{color:G.goldLight}}>+${EXTRA_SUSHI}</strong>.
+                    </p>
+                  </div>
+                )}
+
+                {filteredItems.length === 0 && (
+                  <div style={{textAlign:"center",padding:"40px 20px"}}>
+                    <p style={{fontSize:32,margin:"0 0 8px"}}>🔍</p>
+                    <p style={{color:G.textSub,fontSize:14}}>
+                      {search ? `Sin resultados para "${search}"` : "No hay platillos con esos filtros."}
+                    </p>
+                  </div>
+                )}
+
+                <div className="shk-grid">
+                  {filteredItems.map(item => (
+                    <ProductCard key={item.id} item={item} onOpen={setActiveItem} disabled={isDisabled} />
+                  ))}
+                </div>
+              </main>
+
+              <CartPanel cart={cart} total={cartTotal} count={cartCount}
+                onRemove={removeFromCart} onCheckout={()=>setShowModal(true)} disabled={isDisabled} />
             </div>
-          )}
-          {filteredItems.map(item=>(
-            <MenuItem key={item.id} item={item} onAdd={addToCart} disabled={isDisabled} />
-          ))}
-        </div>
 
-        <CartBar count={cartCount} total={cartTotal} onClick={()=>setShowModal(true)} />
+            <CartBar count={cartCount} total={cartTotal} onClick={()=>setShowModal(true)} />
 
-        {showModal&&(
-          <OrderModal items={cart} onClose={()=>setShowModal(false)}
-            onSend={handleSend} onRemove={removeFromCart} disabled={isDisabled} />
-        )}
+            {activeItem && (
+              <ProductSheet key={activeItem.id} item={activeItem} onAdd={addToCart}
+                onClose={()=>setActiveItem(null)} disabled={isDisabled} />
+            )}
+
+            {showModal && (
+              <OrderModal items={cart} onClose={()=>setShowModal(false)}
+                onSend={handleSend} onRemove={removeFromCart} disabled={isDisabled}
+                initialDelivery={entrega} suggestions={suggestions} onQuickAdd={quickAdd} />
+            )}
           </>
         )}
-      </>} {/* <-- ESTE ES EL CIERRE DEL FRAGMENTO QUE FALTABA */}
+      </>}
     </div>
   );
 }
