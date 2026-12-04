@@ -22,12 +22,12 @@ export const G_DEFAULT = {
   goldLight: "#E2BC7E",
   goldBg:    "#8A5A2B",
   dark:      "#0A0A0A",
-  offWhite:  "#F7F5F1",
-  warmGray:  "#EDEAE4",
+  offWhite:  "#E6DECF",
+  warmGray:  "#D8CDB9",
   textMain:  "#0A0A0A",
-  textSub:   "#4A443B",
-  divider:   "#DDD4C4",
-  cardBg:    "#FFFFFF",
+  textSub:   "#3D362A",
+  divider:   "#C5B698",
+  cardBg:    "#F0E9DB",
   green:     "#25D366",
 };
 
@@ -125,6 +125,14 @@ useEffect(() => {
     return unsub;
   }, [tenantId]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Fotos subidas desde el panel: /tenants/{tenantId}/imagenes/{espacio}
+  const [imagenes, setImagenes] = useState({});
+  useEffect(() => onSnapshot(
+    colRef("imagenes"),
+    (snap) => setImagenes(Object.fromEntries(snap.docs.map(d => [d.id, d.data().data]))),
+    () => {}
+  ), [tenantId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const setPausa = async (val) => {
     try {
       await setDoc(configDocRef("general"), { pausado: val }, { merge: true });
@@ -202,7 +210,7 @@ useEffect(() => {
   return (
     <TenantContext.Provider value={{
       tenantId, db, colRef, configDocRef,
-      pausado, setPausa, horario,
+      pausado, setPausa, horario, imagenes,
       unlockAudio, playAddToCart, playOrderConfirmed, playNewOrderBeep,
       tenantConfig,
     }}>

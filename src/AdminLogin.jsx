@@ -85,9 +85,9 @@ export default function AdminLogin({ onLogin, G }) {
         .lg-date::first-letter { text-transform:uppercase; }
         .lg-main { display:flex; align-items:center; justify-content:center; padding:24px; }
         .lg-form { width:100%; max-width:340px; }
-        .lg-input { width:100%; box-sizing:border-box; padding:13px 14px; border-radius:12px; border:1.5px solid ${G.divider}; background:#fff; color:${G.dark}; font-size:16px; outline:none; }
+        .lg-input { width:100%; box-sizing:border-box; padding:13px 14px; border-radius:12px; border:1.5px solid ${G.divider}; background:${G.cardBg}; color:${G.dark}; font-size:16px; outline:none; }
         .lg-input:focus { border-color:${G.gold}; box-shadow:0 0 0 3px ${G.gold}33; }
-        .lg-key { padding:15px 0; border-radius:14px; border:1.5px solid ${G.divider}; background:#fff; color:${G.dark}; font-size:21px; font-weight:600; cursor:pointer; transition:background .15s, transform .1s; }
+        .lg-key { padding:15px 0; border-radius:14px; border:1.5px solid ${G.divider}; background:${G.cardBg}; color:${G.dark}; font-size:21px; font-weight:600; cursor:pointer; transition:background .15s, transform .1s; }
         .lg-key:hover:not(:disabled) { background:${G.warmGray}; border-color:${G.gold}; }
         .lg-key:active:not(:disabled) { transform:scale(.95); background:${G.gold}; }
         .lg-key:focus-visible { outline:2px solid ${G.gold}; outline-offset:2px; }

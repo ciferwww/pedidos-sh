@@ -149,7 +149,7 @@ export default function DashboardGerencial() {
             <button key={k} onClick={() => setPeriodo(k)} aria-pressed={periodo === k} style={{
               padding: "8px 16px", borderRadius: 22, cursor: "pointer", fontWeight: 600, fontSize: 13, fontFamily: "inherit",
               border: `1.5px solid ${periodo === k ? G.gold : G.divider}`,
-              background: periodo === k ? G.gold : "#fff", color: G.dark }}>{l}</button>
+              background: periodo === k ? G.gold : G.cardBg, color: G.dark }}>{l}</button>
           ))}
         </div>
       </div>

@@ -87,9 +87,10 @@ export function useImgOk(url) {
 
 // ── Foto de platillo: foto propia → foto de la categoría → flama del logo
 export function FoodImg({ src, alt = "", categoria }) {
-  const lista = [src, CAT_FOTOS[categoria]].filter(Boolean);
+  const subidas = useTenant()?.imagenes;
+  const lista = [src, subidas?.[`cat-${String(categoria).toLowerCase()}`], CAT_FOTOS[categoria]].filter(Boolean);
   const [i, setI] = useState(0);
-  useEffect(() => { setI(0); }, [src, categoria]);
+  useEffect(() => { setI(0); }, [lista.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
   if (i < lista.length) {
     return <img src={lista[i]} alt={alt} loading="lazy" onError={() => setI(n => n + 1)} />;
   }
@@ -140,8 +141,9 @@ export default function Landing({
 }) {
   const { colors: G } = useTenantConfig();
   const logo      = useLogo();
-  const heroOk    = useImgOk(SITE.heroImage);
-  const aboutOk   = useImgOk(SITE.aboutImage);
+  const { imagenes } = useTenant();
+  const heroOk    = useImgOk(imagenes?.hero || SITE.heroImage);
+  const aboutOk   = useImgOk(imagenes?.nosotros || SITE.aboutImage);
   const [scrolled, setScrolled]   = useState(false);
   const [scrolledFar, setFar]     = useState(false);
   const [cNombre, setCNombre]     = useState("");
@@ -294,7 +296,7 @@ export default function Landing({
       transform:translate(14px,14px); z-index:-1; transition:transform .45s ease; }
     .lp-photo:hover::before { transform:translate(6px,6px); }
     .lp-mv { display:grid; grid-template-columns:1fr; gap:14px; margin-top:8px; }
-    .lp-mv div { background:#fff; border-radius:14px; padding:16px 18px; border-left:4px solid ${G.gold};
+    .lp-mv div { background:${G.cardBg}; border-radius:14px; padding:16px 18px; border-left:4px solid ${G.gold};
       transition:transform .3s, box-shadow .3s; }
     .lp-mv div:hover { transform:translateX(6px); box-shadow:0 8px 24px rgba(10,10,10,.1); }
     .lp-mv h3 { font-size:22px; color:${G.goldBg}; margin-bottom:4px; }
@@ -359,7 +361,7 @@ export default function Landing({
 
     /* Reseñas */
     .lp-rev { background:${G.offWhite}; }
-    .lp-rev-card { background:#fff; border-radius:18px; padding:24px; border:1px solid ${G.divider};
+    .lp-rev-card { background:${G.cardBg}; border-radius:18px; padding:24px; border:1px solid ${G.divider};
       transition:transform .3s, box-shadow .3s; }
     .lp-rev-card:hover { transform:translateY(-6px); box-shadow:0 14px 34px rgba(10,10,10,.12); }
 
@@ -382,7 +384,7 @@ export default function Landing({
     .lp-form { background:${G.cardBg}; border-radius:22px; padding:26px; color:${G.dark}; box-shadow:0 20px 50px rgba(0,0,0,.35); }
     .lp-form label { display:block; font-weight:600; font-size:14px; margin:0 0 6px; }
     .lp-form input, .lp-form textarea { width:100%; box-sizing:border-box; border:1.5px solid ${G.divider}; border-radius:12px;
-      padding:12px 14px; font-size:15px; background:#fff; color:${G.dark}; outline:none; margin-bottom:16px;
+      padding:12px 14px; font-size:15px; background:${G.cardBg}; color:${G.dark}; outline:none; margin-bottom:16px;
       transition:border-color .2s, box-shadow .2s; }
     .lp-form input:focus, .lp-form textarea:focus { border-color:${G.gold}; box-shadow:0 0 0 3px ${G.gold}33; }
     .lp-send { width:100%; padding:14px; border:none; border-radius:12px; background:${G.green}; color:#fff; font-weight:700;
@@ -583,7 +585,7 @@ export default function Landing({
             {Array.from({ length: GALERIA_N }, (_, i) => (
               <Reveal key={i} delay={(i % 4) * 90}>
                 <div className="lp-tile">
-                  <FoodImg src={SITE.galeria[i]} />
+                  <FoodImg src={imagenes?.[`galeria-${i+1}`] || SITE.galeria[i]} />
                 </div>
               </Reveal>
             ))}

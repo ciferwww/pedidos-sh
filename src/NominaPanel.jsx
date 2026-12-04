@@ -6,9 +6,10 @@ import {
 import { db, useTenant, useTenantConfig } from "./TenantContext";
 import { COMIDA_MIN, TIPOS, jornadasDe } from "./asistencia";
 import { FONT_DISPLAY, FONT_BODY } from "./Landing";
+import { etiquetaRol } from "./roles";
 
 // ── Constantes ────────────────────────────────────────────────────────
-const ROLES_DISPONIBLES = ["cajero", "cocinero", "mesero", "repartidor", "limpieza", "jefe"];
+const ROLES_DISPONIBLES = ["cajero", "cocinero", "jefe_cocina", "mesero", "contadora", "repartidor", "limpieza", "jefe"];
 const DIAS_ABREV = ["Lu", "Ma", "Mi", "Ju", "Vi", "Sa", "Do"];
 const HORAS_SEMANA_BASE = 48; // 6 días trabajados + día de descanso
 const TARIFA_HORA_EXTRA_BASE = 50; // $50 MXN base por hora extra
@@ -19,6 +20,8 @@ const ROL_BADGE = {
   cajero:     { bg: "#eef4ff", color: "#1d5fa7" },
   cocinero:   { bg: "#fdecea", color: "#b03a2e" },
   mesero:     { bg: "#eafaf1", color: "#1e8449" },
+  jefe_cocina:{ bg: "#fef0e0", color: "#a0522d" },
+  contadora:  { bg: "#efe8fb", color: "#5b3a9b" },
   repartidor: { bg: "#f4ecf7", color: "#6c3483" },
   limpieza:   { bg: "#f2f3f4", color: "#566573" },
 };
@@ -78,8 +81,8 @@ function RolBadge({ rol }) {
     <span style={{
       display: "inline-block", background: s.bg, color: s.color,
       borderRadius: 999, padding: "2px 9px", fontSize: 10.5, fontWeight: 800,
-      textTransform: "capitalize", letterSpacing: .3,
-    }}>{rol || "—"}</span>
+      letterSpacing: .3,
+    }}>{etiquetaRol(rol)}</span>
   );
 }
 
@@ -99,7 +102,7 @@ function Input({ G, className = "", ...props }) {
       style={{
         width: "100%", boxSizing: "border-box", padding: "10px 12px",
         borderRadius: 10, border: `1.5px solid ${G.divider}`,
-        fontSize: 13.5, fontFamily: "inherit", background: "#fff",
+        fontSize: 13.5, fontFamily: "inherit", background: G.cardBg,
         color: G.dark, outline: "none", ...props.style,
       }}
     />
@@ -126,7 +129,7 @@ function Btn({ G, variant = "primary", children, style, className = "", ...props
   const variants = {
     primary: { background: `linear-gradient(135deg, ${G.gold}, ${G.goldLight})`, color: G.dark, boxShadow: `0 4px 14px ${G.gold}44` },
     danger:  { background: "#c0392b", color: "#fff" },
-    ghost:   { background: "#fff", border: `1.5px solid ${G.divider}`, color: G.dark },
+    ghost:   { background: G.cardBg, border: `1.5px solid ${G.divider}`, color: G.dark },
     green:   { background: "#27ae60", color: "#fff", boxShadow: "0 4px 14px rgba(39,174,96,.3)" },
   };
   return <button className={`nom-btn ${className}`} style={{ ...base, ...variants[variant], ...style }} {...props}>{children}</button>;
@@ -151,11 +154,12 @@ function KpiBox({ G, label, value, sub, accent }) {
 }
 
 // ── Vista principal ───────────────────────────────────────────────────
-export default function NominaPanel() {
+// sinEmpleados: la contadora no puede cambiar puestos ni PIN
+export default function NominaPanel({ sinEmpleados = false }) {
   const { colRef, tenantId } = useTenant();
   const { colors: G } = useTenantConfig();
 
-  const [subTab, setSubTab] = useState("empleados"); // empleados | asistencia | adelantos | nomina
+  const [subTab, setSubTab] = useState(sinEmpleados ? "nomina" : "empleados"); // empleados | asistencia | adelantos | nomina
   const [empleados, setEmpleados] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -176,7 +180,7 @@ export default function NominaPanel() {
     { key: "asistencia", label: "Asistencia" },
     { key: "adelantos",  label: "Adelantos" },
     { key: "nomina",     label: "Nómina" },
-  ];
+  ].filter(t => !(sinEmpleados && t.key === "empleados"));
 
   const nominaBaseSemanal = useMemo(
     () => empleados.reduce((s, e) => s + (Number(e.sueldoBase) || 0), 0),
@@ -196,7 +200,7 @@ export default function NominaPanel() {
     .nom-kpi { transition:transform .2s, box-shadow .2s; }
     .nom-kpi:hover { transform:translateY(-2px); box-shadow:0 10px 24px rgba(10,10,10,.08); }
     .nom-row { transition:background .15s; }
-    .nom-row:hover { background:#faf6ee !important; }
+    .nom-row:hover { background:${G.offWhite} !important; }
     .nom-grid-2 { display:grid; grid-template-columns:1fr 1.4fr; gap:18px; align-items:start; }
     .nom-grid-adel { display:grid; grid-template-columns:1fr 1.55fr; gap:18px; align-items:start; }
     @keyframes nomFade { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:none} }
@@ -313,9 +317,9 @@ function TabEmpleados({ G, colRef, tenantId, empleados }) {
                 padding: "5px 12px", borderRadius: 999, cursor: "pointer", fontSize: 11.5, fontWeight: 700,
                 textTransform: "capitalize", transition: "all .15s", fontFamily: "inherit",
                 border: `1.5px solid ${rolFiltro === r ? G.gold : G.divider}`,
-                background: rolFiltro === r ? G.gold : "#fff",
+                background: rolFiltro === r ? G.gold : G.cardBg,
                 color: rolFiltro === r ? G.dark : G.textSub,
-              }}>{r}</button>
+              }}>{r === "todos" ? "Todos" : etiquetaRol(r)}</button>
             ))}
           </div>
         </Card>
@@ -534,10 +538,10 @@ function EmpleadoForm({ G, colRef, tenantId, empleado, empleados, onDone }) {
             <Label G={G}>Puesto / Rol</Label>
             <select value={rol} onChange={e => setRol(e.target.value)} className="nom-input" style={{
               width: "100%", padding: "10px 12px", borderRadius: 10,
-              border: `1.5px solid ${G.divider}`, fontSize: 13.5, background: "#fff",
+              border: `1.5px solid ${G.divider}`, fontSize: 13.5, background: G.cardBg,
               color: G.dark, fontFamily: "inherit", outline: "none", textTransform: "capitalize",
             }}>
-              {ROLES_DISPONIBLES.map(r => <option key={r} value={r}>{r}</option>)}
+              {ROLES_DISPONIBLES.map(r => <option key={r} value={r}>{etiquetaRol(r)}</option>)}
             </select>
           </div>
           <div>
@@ -566,7 +570,7 @@ function EmpleadoForm({ G, colRef, tenantId, empleado, empleados, onDone }) {
                   <button type="button" key={i} onClick={() => toggleDescanso(i)} style={{
                     padding: "6px 12px", borderRadius: 999, cursor: "pointer", fontSize: 12, fontWeight: 700,
                     border: `1.5px solid ${on ? G.gold : G.divider}`,
-                    background: on ? G.gold : "#fff",
+                    background: on ? G.gold : G.cardBg,
                     color: on ? G.dark : G.textSub, transition: "all .15s",
                   }}>{d}</button>
                 );
@@ -793,7 +797,7 @@ function TabAsistencia({ G, colRef, tenantId, empleados }) {
             </thead>
             <tbody>
               {empleados.map((emp, ei) => (
-                <tr key={emp.id} className="nom-row" style={{ borderTop: `1px solid ${G.divider}`, background: ei % 2 === 0 ? "#fff" : "#fcfaf6" }}>
+                <tr key={emp.id} className="nom-row" style={{ borderTop: `1px solid ${G.divider}`, background: ei % 2 === 0 ? G.cardBg : G.offWhite }}>
                   <td style={{ padding: "12px 14px" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
                       <Avatar G={G} nombre={emp.nombre} size={32} />
@@ -826,7 +830,7 @@ function TabAsistencia({ G, colRef, tenantId, empleados }) {
                         )}
                         {marcas.map(([tipo, r]) => editando?.id === r.id ? (
                           <div key={tipo} style={{
-                            background: "#fff", border: `1.5px solid ${G.gold}`, borderRadius: 10,
+                            background: G.cardBg, border: `1.5px solid ${G.gold}`, borderRadius: 10,
                             padding: 6, marginBottom: 4, boxShadow: "0 6px 16px rgba(0,0,0,.1)",
                           }}>
                             <input type="time" value={editando.valor} aria-label={TIPOS[tipo]}
@@ -996,7 +1000,7 @@ function TabAdelantos({ G, colRef, tenantId, empleados }) {
                 <Label G={G}>Empleado</Label>
                 <select value={empId} onChange={e => setEmpId(e.target.value)} className="nom-input" style={{
                   width: "100%", padding: "10px 12px", borderRadius: 10,
-                  border: `1.5px solid ${G.divider}`, fontSize: 13.5, background: "#fff",
+                  border: `1.5px solid ${G.divider}`, fontSize: 13.5, background: G.cardBg,
                   color: G.dark, fontFamily: "inherit", outline: "none",
                 }}>
                   <option value="">Selecciona un empleado…</option>
@@ -1390,7 +1394,7 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
           {/* Nota de regla */}
           {!nominaGuardada && (
             <div style={{
-              background: "#fffdf3", border: `1px solid ${G.gold}88`, borderRadius: 12,
+              background: G.offWhite, border: `1px solid ${G.gold}88`, borderRadius: 12,
               padding: "10px 14px", marginBottom: 14, fontSize: 12.5, color: G.textSub,
             }}>
               <strong style={{ color: G.dark }}>Cálculo semanal:</strong> 6 días trabajados + día de descanso = {HORAS_SEMANA_BASE}h base.
@@ -1423,7 +1427,7 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
                   const tarifaMostrada = l.tarifaHoraExtra ?? nominaGuardada?.montoHoraExtra ?? tarifaHoraExtra;
 
                   return (
-                    <tr key={l.empleadoId} className="nom-row" style={{ borderTop: `1px solid ${G.divider}`, background: i % 2 === 0 ? "#fff" : "#fcfaf6" }}>
+                    <tr key={l.empleadoId} className="nom-row" style={{ borderTop: `1px solid ${G.divider}`, background: i % 2 === 0 ? G.cardBg : G.offWhite }}>
                       <td style={{ padding: "11px 12px" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
                           <Avatar G={G} nombre={l.nombre} size={32} />

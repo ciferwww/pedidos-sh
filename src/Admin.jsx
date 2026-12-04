@@ -11,8 +11,14 @@ import NominaPanel from "./NominaPanel";
 import POS from "./POS";
 import Historial from "./Historial";
 import Checador from "./Checador";
-import { FONT_BODY, FONT_DISPLAY, useLogo, LOGO_FLAMA } from "./Landing";
+import { FONT_BODY, FONT_DISPLAY } from "./Landing";
 import { esVenta, totalDe, sinEmoji } from "./pedidos";
+import { ROLES, TAB_LABELS, normalizarRol } from "./roles";
+import Mesas from "./Mesas";
+import EstadoPedidos from "./EstadoPedidos";
+import Inventario from "./Inventario";
+import Imagenes from "./Imagenes";
+import Marca from "./Marca";
 
 // ─── Re-exportamos Admin envuelto en TenantProvider ──────────────────
 export default function AdminRoot() {
@@ -138,7 +144,7 @@ export function OrderCard({ pedido, onChangeEstado, G, abierto = false }) {
       <div style={{
         display:"flex", alignItems:"flex-start", padding:"14px 16px", gap:12,
         borderBottom:open?`1px solid ${G.divider}`:"none", cursor:"pointer",
-        background:open?"#faf7f1":"transparent", transition:"background .2s",
+        background:open?G.offWhite:"transparent", transition:"background .2s",
       }}
         onClick={()=>setOpen(!open)}>
         <div style={{flex:1,minWidth:0}}>
@@ -178,12 +184,12 @@ export function OrderCard({ pedido, onChangeEstado, G, abierto = false }) {
       </div>
 
       {open&&(
-        <div style={{padding:"14px 16px 16px",background:"#fdfbf7"}}>
+        <div style={{padding:"14px 16px 16px",background:G.offWhite}}>
           {(pedido.telefono || pedido.pago || pedido.direccion) && (
             <div style={{display:"flex",gap:8,marginBottom:12,flexWrap:"wrap",alignItems:"center"}}>
               {pedido.telefono&&(
                 <a href={`tel:${String(pedido.telefono).replace(/\D/g,"")}`} onClick={e=>e.stopPropagation()}
-                  style={{background:"#fff8ea",border:`1px solid ${G.gold}55`,borderRadius:8,padding:"4px 10px",
+                  style={{background:G.offWhite,border:`1px solid ${G.gold}55`,borderRadius:8,padding:"4px 10px",
                     color:G.goldBg,fontSize:12,fontWeight:700,textDecoration:"none"}}>
                   Tel: {pedido.telefono}
                 </a>
@@ -195,7 +201,7 @@ export function OrderCard({ pedido, onChangeEstado, G, abierto = false }) {
                 </span>
               )}
               {pedido.direccion&&(
-                <span style={{background:"#fff",border:`1px solid ${G.divider}`,borderRadius:8,padding:"4px 10px",
+                <span style={{background:G.cardBg,border:`1px solid ${G.divider}`,borderRadius:8,padding:"4px 10px",
                   color:G.textSub,fontSize:12,flex:"1 1 200px"}}>
                   Dir: {pedido.direccion}
                 </span>
@@ -204,7 +210,7 @@ export function OrderCard({ pedido, onChangeEstado, G, abierto = false }) {
           )}
 
           {pedido.descuentoAplicado > 0 && (
-            <div style={{background:"#fff8ee",borderRadius:10,padding:"9px 12px",marginBottom:12,
+            <div style={{background:G.offWhite,borderRadius:10,padding:"9px 12px",marginBottom:12,
               border:`1px solid ${G.divider}`,display:"flex",gap:16,flexWrap:"wrap",alignItems:"center"}}>
               <span style={{color:G.textSub,fontSize:12}}>Subtotal: <strong>${pedido.subtotal}</strong></span>
               <span style={{color:"#c0392b",fontSize:12}}>
@@ -217,7 +223,7 @@ export function OrderCard({ pedido, onChangeEstado, G, abierto = false }) {
           )}
 
           <div style={{
-            background:"#fff", border:`1px solid ${G.divider}`, borderRadius:12,
+            background:G.cardBg, border:`1px solid ${G.divider}`, borderRadius:12,
             padding:"4px 12px", marginBottom:12,
           }}>
             {pedido.articulos?.map((a,i)=>{
@@ -294,11 +300,11 @@ export function OrderCard({ pedido, onChangeEstado, G, abierto = false }) {
 }
 
 // ── useNewOrderAlert ─────────────────────────────────────────────────
-function useNewOrderAlert(pedidos, playNewOrderBeep) {
+function useNewOrderAlert(pedidos, playNewOrderBeep, activo = true) {
   const intervalRef = useRef(null);
 
   useEffect(() => {
-    const hasNew = pedidos.some(p => p.estado === "nuevo");
+    const hasNew = activo && pedidos.some(p => p.estado === "nuevo");
     if (hasNew) {
       if (!intervalRef.current) {
         // Immediately beep once, then every 15s
@@ -312,7 +318,7 @@ function useNewOrderAlert(pedidos, playNewOrderBeep) {
       }
     }
     return () => {};
-  }, [pedidos, playNewOrderBeep]);
+  }, [pedidos, playNewOrderBeep, activo]);
 
   useEffect(() => {
     return () => {
@@ -478,7 +484,7 @@ const cfgLabel = (G) => ({
 const cfgInput = (G) => ({
   width:"100%", boxSizing:"border-box", padding:"9px 12px", borderRadius:8,
   border:`1.5px solid ${G.divider}`, fontSize:13, fontFamily:"inherit",
-  background:"#fff", color:G.dark, outline:"none",
+  background:G.cardBg, color:G.dark, outline:"none",
 });
 
 // ── DashboardGerencial importado desde ./DashboardGerencial.jsx ──────
@@ -486,7 +492,8 @@ const cfgInput = (G) => ({
 // ── Dashboard ─────────────────────────────────────────────────────────
 function Dashboard({ empleado, onLogout }) {
   const { colRef, tenantId, pausado, playNewOrderBeep } = useTenant();
-  const [tab,setTab]=useState("pedidos");
+  const puesto = ROLES[empleado.rol] || { label: empleado.rol, titulo: "Asistencia", color: "#B9B0A0", tabs: [] };
+  const [tab,setTab]=useState(puesto.tabs[0] || "");
   const [verChecador,setVerChecador]=useState(false);
   const [pedidos,setPedidos]=useState([]);
   const [loading,setLoading]=useState(true);
@@ -496,9 +503,9 @@ function Dashboard({ empleado, onLogout }) {
   const [vistaPedidos,setVistaPedidos]=useState("grid"); // "grid" | "tablero"
   const stablePlayBeep = useCallback(playNewOrderBeep, []); // eslint-disable-line react-hooks/exhaustive-deps
   const { colors: G, brand, isSuspended: tenantSuspended } = useTenantConfig();
-  const logo = useLogo();
 
-  useNewOrderAlert(pedidos, stablePlayBeep);
+  // Solo caja y jefe necesitan la alarma; cocina tiene la suya
+  useNewOrderAlert(pedidos, stablePlayBeep, ["jefe","cajero"].includes(empleado.rol) && tab !== "cocina");
 
   useEffect(()=>{
     const q=query(colRef("pedidos"),orderBy("creadoEn","desc"),limit(500));
@@ -533,16 +540,7 @@ function Dashboard({ empleado, onLogout }) {
   const pendiente=pedidos.filter(p=>p.estado!=="entregado").reduce((s,p)=>s+totalDe(p),0);
   const hayNuevos = counts.nuevo > 0;
 
-  const TODAS_LAS_TABS = [
-    {key:"pedidos", label:"Pedidos",            roles:["jefe","cajero"]},
-    {key:"pos",     label:"Punto de Venta",     roles:["jefe","cajero"]},
-    {key:"historial",label:"Historial",          roles:["jefe"]},
-    {key:"menu",    label:"Menú",               roles:["jefe"]},
-    {key:"config",  label:"Config",              roles:["jefe"]},
-    {key:"dash",    label:"Dashboard Gerencial", roles:["jefe"]},
-    {key:"nomina",  label:"Nómina",              roles:["jefe"]},
-  ];
-  const TABS = TODAS_LAS_TABS.filter(t => t.roles.includes(empleado.rol));
+  const TABS = puesto.tabs.map(key => ({ key, label: TAB_LABELS[key] }));
 
   // Venta de hoy — métrica rápida visible en la cabecera del panel
   const ventasHoy = (() => {
@@ -559,6 +557,7 @@ function Dashboard({ empleado, onLogout }) {
         @keyframes beepRing{0%,100%{transform:scale(1)}20%,80%{transform:scale(1.08)}}
         @keyframes admRise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
         .dash-tab{position:relative;}
+        @media (max-width:700px){ .adm-header{position:static !important;} }
         .dash-tab:hover{color:${G.goldLight} !important;background:rgba(255,255,255,.07) !important;}
         .dash-logout:hover{background:rgba(231,76,60,.18) !important;border-color:#e74c3c !important;color:#fff !important;}
         .adm-order-card{animation:admRise .35s cubic-bezier(.2,.7,.2,1) both;transition:transform .25s cubic-bezier(.2,.7,.2,1),box-shadow .25s,border-color .25s;}
@@ -573,9 +572,9 @@ function Dashboard({ empleado, onLogout }) {
       `}</style>
 
       {/* Header ejecutivo */}
-      <header style={{
+      <header className="adm-header" style={{
         background:`linear-gradient(135deg, ${G.dark} 0%, #1a140e 58%, #2a1e10 100%)`,
-        borderBottom:`2.5px solid ${G.gold}`,
+        borderBottom:`4px solid ${puesto.color}`,
         boxShadow:"0 8px 28px rgba(0,0,0,.32)",
         position:"sticky", top:0, zIndex:100, overflow:"hidden",
       }}>
@@ -590,42 +589,13 @@ function Dashboard({ empleado, onLogout }) {
           display:"flex", flexWrap:"wrap", alignItems:"center", padding:"11px 18px", gap:12,
           borderBottom:"1px solid rgba(226,188,126,.16)",
         }}>
-          {/* Marca con logo real */}
+          {/* Marca con la tipografía original y puesto */}
           <div style={{display:"flex",alignItems:"center",gap:11}}>
-            <div style={{
-              width:42, height:42, borderRadius:12, flexShrink:0,
-              background:"rgba(255,255,255,.06)", border:`1.5px solid ${G.gold}88`,
-              display:"flex", alignItems:"center", justifyContent:"center",
-              boxShadow:"0 4px 14px rgba(194,142,67,.25)",
-            }}>
-              <img
-                src={brand?.logoUrl || (tenantId === "shekinah" ? LOGO_FLAMA : logo) || LOGO_FLAMA}
-                alt={brand?.nombre || "Panel"}
-                style={{height:30, width:30, objectFit:"contain", display:"block"}}
-              />
-            </div>
+            <Marca alto={64} />
             <div>
-              <div style={{display:"flex",alignItems:"center",gap:7}}>
-                <p style={{
-                  color:G.goldLight, fontFamily:FONT_DISPLAY, fontSize:24, fontWeight:700,
-                  margin:0, letterSpacing:1.5, whiteSpace:"nowrap", lineHeight:1,
-                }}>
-                  {(brand?.nombre || "Shekinah").toUpperCase()}
-                </p>
-                <span style={{
-                  background:`linear-gradient(135deg, ${G.gold}, ${G.goldLight})`, color:G.dark,
-                  borderRadius:999, padding:"2px 8px", fontSize:9.5, fontWeight:900, letterSpacing:1,
-                }}>ADMIN</span>
-                <span style={{
-                  background:"rgba(255,255,255,.08)", color:"#d6cbb7", borderRadius:999,
-                  padding:"2px 8px", fontSize:10, fontWeight:700, border:"1px solid rgba(226,188,126,.22)",
-                }}>
-                  {tenantId}
-                </span>
-              </div>
-              <p style={{margin:"3px 0 0", color:"#b9b0a0", fontSize:11}}>
-                Panel de administración y operación
-              </p>
+              <span style={{background:puesto.color, color:G.dark, borderRadius:999, padding:"3px 10px", fontSize:11, fontWeight:900}}>
+                {puesto.label}</span>
+              <p style={{margin:"4px 0 0", color:"#d6cbb7", fontSize:12}}>{puesto.titulo}</p>
             </div>
           </div>
 
@@ -637,7 +607,7 @@ function Dashboard({ empleado, onLogout }) {
               animation:"badgePulse 1.2s ease infinite", border:"1px solid #e74c3c",
             }}>COCINA PAUSADA</span>
           )}
-          {hayNuevos && !pausado && (
+          {hayNuevos && !pausado && ["jefe","cajero"].includes(empleado.rol) && (
             <span style={{
               background:"#c0392b", color:"#fff", borderRadius:999,
               padding:"4px 12px", fontSize:11, fontWeight:900,
@@ -659,6 +629,7 @@ function Dashboard({ empleado, onLogout }) {
                   ${ventasHoy.toLocaleString("es-MX")}</p>
               </div>
             )}
+            {["jefe","cajero"].includes(empleado.rol) && (
             <div style={{
               background:"rgba(226,188,126,.12)", border:`1px solid ${G.gold}55`,
               borderRadius:11, padding:"5px 12px", textAlign:"right",
@@ -667,6 +638,10 @@ function Dashboard({ empleado, onLogout }) {
               <p style={{color:G.goldLight,fontWeight:700,fontSize:20,margin:0,fontFamily:FONT_DISPLAY,lineHeight:1.05}}>
                 ${pendiente.toLocaleString("es-MX")}</p>
             </div>
+            )}
+
+            <button id="btn-checador-header" onClick={()=>setVerChecador(true)} style={{background:G.gold,border:"none",borderRadius:999,
+              color:G.dark,padding:"8px 16px",fontSize:12.5,fontWeight:800,cursor:"pointer"}}>Checador</button>
 
             <div style={{
               display:"flex", alignItems:"center", gap:9,
@@ -682,7 +657,7 @@ function Dashboard({ empleado, onLogout }) {
               </div>
               <div style={{lineHeight:1.15}}>
                 <p style={{color:"#f5efe4",fontSize:12,margin:0,fontWeight:700}}>{empleado.nombre}</p>
-                <p style={{color:G.goldLight,fontSize:10,margin:0,fontWeight:700,textTransform:"capitalize"}}>{empleado.rol}</p>
+                <p style={{color:G.goldLight,fontSize:10,margin:0,fontWeight:700,}}>{puesto.label}</p>
               </div>
               <button id="btn-logout" className="dash-logout" onClick={onLogout} style={{
                 background:"rgba(255,255,255,.08)", border:"1px solid rgba(255,255,255,.18)",
@@ -727,21 +702,27 @@ function Dashboard({ empleado, onLogout }) {
       </header>
 
       {/* Content */}
+      {verChecador && <Checador G={G} onClose={()=>setVerChecador(false)} />}
       {TABS.length===0 && (
         <div style={{textAlign:"center",padding:50}}>
           <p style={{color:G.textSub}}>Tu usuario solo puede registrar asistencia.</p>
-          <button onClick={()=>setVerChecador(true)} style={{padding:"12px 28px",borderRadius:12,border:"none",
-            background:G.gold,color:G.dark,fontWeight:700,fontSize:15,cursor:"pointer"}}>Abrir checador</button>
-          {verChecador && <Checador G={G} onClose={()=>setVerChecador(false)} />}
+          <button onClick={()=>setVerChecador(true)} style={{padding:"14px 30px",borderRadius:12,border:"none",
+            background:G.gold,color:G.dark,fontWeight:700,fontSize:16,cursor:"pointer"}}>Abrir checador</button>
         </div>
       )}
+      {tab==="mesas"&&<Mesas pedidos={pedidos} onCambiarEstado={cambiarEstado} G={G} empleado={empleado}
+        puedeCobrar={["jefe","cajero"].includes(empleado.rol)} puedeConfigurar={empleado.rol==="jefe"} />}
+      {tab==="estado"&&<EstadoPedidos pedidos={pedidos} onCambiarEstado={cambiarEstado} G={G} />}
+      {tab==="cocina"&&<KDS empleado={empleado} embebido />}
+      {tab==="inventario"&&<Inventario />}
+      {tab==="imagenes"&&<Imagenes />}
       {tab==="pos"&&<POS G={G} />}
       {tab==="historial"&&<Historial />}
       {tab==="menu"&&<GestorMenu />}
       {tab==="config"&&<Config G={G} />}
       {tab==="dash"&&<DashboardGerencial />}
-      {tab==="nomina"&&<NominaPanel />}
-      {tab==="pedidos"&&TABS.length>0&&(
+      {tab==="nomina"&&<NominaPanel sinEmpleados={empleado.rol==="contadora"} />}
+      {tab==="pedidos"&&(
         <div style={{maxWidth:1320,margin:"0 auto",padding:"20px 18px 60px"}}>
           {/* Encabezado ejecutivo de Pedidos */}
           <div style={{
@@ -818,7 +799,7 @@ function Dashboard({ empleado, onLogout }) {
                   <button key={val} onClick={()=>setCanalFiltro(val)} style={{
                     padding:"7px 12px",borderRadius:999,cursor:"pointer",fontSize:11.5,fontWeight:700,
                     border:`1.5px solid ${canalFiltro===val ? G.gold : G.divider}`,
-                    background:canalFiltro===val ? `${G.gold}24` : "#fff",
+                    background:canalFiltro===val ? `${G.gold}24` : G.cardBg,
                     color:canalFiltro===val ? G.dark : G.textSub,transition:"all .15s",
                   }}>{lbl}</button>
                 ))}
@@ -837,7 +818,7 @@ function Dashboard({ empleado, onLogout }) {
                   <button key={f.key} id={`filtro-${f.key}`} onClick={()=>setFiltro(f.key)} style={{
                     padding:"7px 15px",borderRadius:20,cursor:"pointer",whiteSpace:"nowrap",
                     border:`1.5px solid ${filtro===f.key?f.color:G.divider}`,
-                    background:filtro===f.key?f.color:"#fff",
+                    background:filtro===f.key?f.color:G.cardBg,
                     color:filtro===f.key?"#fff":G.textSub,
                     fontWeight:700,fontSize:12,transition:"all .18s",
                     boxShadow:filtro===f.key?`0 4px 12px ${f.color}44`:"none"}}>
@@ -935,7 +916,9 @@ function Admin() {
     document.head.appendChild(l);
   }, []);
 
-  if (!empleado) return <AdminLogin G={G} onLogin={setEmpleado} />;
+  if (!empleado) return <AdminLogin G={G} onLogin={(e) => setEmpleado({
+    ...e, nombre: String(e.nombre || "").trim(), rol: normalizarRol(e.rol),
+  })} />;
 
   if (empleado.rol === "cocinero")
     return <KDS empleado={empleado} onLogout={() => setEmpleado(null)} />;

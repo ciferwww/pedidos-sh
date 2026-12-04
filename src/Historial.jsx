@@ -88,7 +88,7 @@ export default function Historial() {
 
   const btn = (on) => ({
     padding: "8px 16px", borderRadius: 22, cursor: "pointer", fontWeight: 700, fontSize: 12.5, fontFamily: "inherit",
-    border: `1.5px solid ${on ? G.gold : G.divider}`, background: on ? G.gold : "#fff", color: G.dark,
+    border: `1.5px solid ${on ? G.gold : G.divider}`, background: on ? G.gold : G.cardBg, color: G.dark,
     transition: "all .18s",
   });
   const card = { background: G.cardBg, border: `1px solid ${G.divider}`, borderRadius: 16, boxShadow: "0 4px 16px rgba(10,10,10,.04)" };
@@ -191,7 +191,7 @@ export default function Historial() {
               {periodo === "dia" ? pedidos.map((p, idx) => {
                 const st = EST_BADGE[p.estado] || { bg: G.warmGray, color: G.textSub, label: String(p.estado || "").replace("_", " ") };
                 return (
-                <tr key={p.id} className="hist-row" style={{ borderTop: `1px solid ${G.divider}`, background: idx % 2 === 0 ? "#fff" : "#fcfaf6", opacity: esVenta(p) ? 1 : .55 }}>
+                <tr key={p.id} className="hist-row" style={{ borderTop: `1px solid ${G.divider}`, background: idx % 2 === 0 ? G.cardBg : G.offWhite, opacity: esVenta(p) ? 1 : .55 }}>
                   <td style={td}>{fechaDe(p).toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" })}</td>
                   <td style={td}>
                     {p.turno ? (
@@ -216,7 +216,7 @@ export default function Historial() {
                 </tr>
                 );
               }) : [...grupos.entries()].map(([k, g], idx) => (
-                <tr key={k} className="hist-row" style={{ borderTop: `1px solid ${G.divider}`, background: idx % 2 === 0 ? "#fff" : "#fcfaf6", cursor: "pointer" }}
+                <tr key={k} className="hist-row" style={{ borderTop: `1px solid ${G.divider}`, background: idx % 2 === 0 ? G.cardBg : G.offWhite, cursor: "pointer" }}
                   onClick={() => { setPeriodo(periodo === "anio" ? "mes" : "dia"); setRef(g.fecha); }}>
                   <td style={{ ...td, textTransform: "capitalize", fontWeight: 700, color: G.goldBg, textDecoration: "underline" }}>
                     {f(g.fecha, periodo === "anio" ? { month: "long" } : { weekday: "short", day: "numeric", month: "short" })}</td>

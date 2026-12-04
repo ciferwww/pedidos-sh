@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import Checador from "./Checador";
+import Marca from "./Marca";
 import { onSnapshot, query, where, doc, updateDoc } from "firebase/firestore";
 import { db, useTenant, useTenantConfig } from "./TenantContext";
 import { OrderCard } from "./Admin";
@@ -9,7 +11,8 @@ import { FONT_DISPLAY, FONT_BODY } from "./Landing";
 // en_proceso), el más antiguo primero y abierto para leerlo sin tocar.
 const ms = (p) => p.creadoEn?.toMillis?.() ?? Date.now();
 
-export default function KDS({ empleado, onLogout }) {
+export default function KDS({ empleado, onLogout, embebido = false }) {
+  const [verChecador, setVerChecador] = useState(false);
   const { colRef, tenantId, playNewOrderBeep } = useTenant();
   const { colors: G } = useTenantConfig();
   const [pedidos, setPedidos] = useState([]);
@@ -53,10 +56,12 @@ export default function KDS({ empleado, onLogout }) {
   const nuevos = pedidos.filter(p => p.estado === "nuevo").length;
 
   return (
-    <div style={{ minHeight: "100vh", background: G.offWhite, fontFamily: FONT_BODY }}>
+    <div style={{ minHeight: embebido ? "auto" : "100vh", background: G.offWhite, fontFamily: FONT_BODY }}>
+      {!embebido && (
       <div style={{ background: G.dark, borderBottom: `3px solid ${G.gold}`, padding: "10px 18px",
         display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, position: "sticky", top: 0, zIndex: 10 }}>
-        <p style={{ color: G.goldLight, fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 700, margin: 0 }}>Cocina</p>
+        <Marca alto={54} />
+        <p style={{ color: "#FF8A65", fontFamily: FONT_DISPLAY, fontSize: 26, fontWeight: 700, margin: 0 }}>Comandas</p>
         <span style={{ color: "#b9b0a0", fontSize: 13 }}>{empleado.nombre}</span>
         {nuevos > 0 && (
           <span style={{ background: "#c0392b", color: "#fff", borderRadius: 8,
@@ -64,12 +69,18 @@ export default function KDS({ empleado, onLogout }) {
             {nuevos} NUEVO{nuevos > 1 ? "S" : ""}
           </span>
         )}
-        <button id="btn-logout-kds" onClick={onLogout} style={{ marginLeft: "auto", background: "none",
+        <button onClick={() => setVerChecador(true)} style={{ marginLeft: "auto", background: G.gold, border: "none",
+          borderRadius: 8, color: G.dark, padding: "7px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
+          Checador
+        </button>
+        <button id="btn-logout-kds" onClick={onLogout} style={{ background: "none",
           border: "1px solid #34302a", borderRadius: 8, color: "#b9b0a0", padding: "6px 14px",
           fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>
           Salir
         </button>
       </div>
+      )}
+      {verChecador && <Checador G={G} onClose={() => setVerChecador(false)} />}
 
       {error && <p role="alert" style={{ margin: 16, color: "#c0392b", fontWeight: 700 }}>{error}</p>}
       {loading && <p style={{ textAlign: "center", color: G.textSub, padding: 40 }}>Cargando tickets…</p>}

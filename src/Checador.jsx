@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import Marca from "./Marca";
 import { onSnapshot, query, where, getDocs, addDoc, serverTimestamp, Timestamp } from "firebase/firestore";
 import { useTenant } from "./TenantContext";
 import { FONT_DISPLAY, FONT_BODY } from "./Landing";
@@ -20,7 +22,7 @@ export default function Checador({ G, onClose }) {
   const [ahora, setAhora] = useState(new Date());
 
   useEffect(() => {
-    const t = setInterval(() => setAhora(new Date()), 15000);
+    const t = setInterval(() => setAhora(new Date()), 1000);
     return () => clearInterval(t);
   }, []);
 
@@ -99,96 +101,128 @@ export default function Checador({ G, onClose }) {
   const info = empleado ? estadoActual(porEmpleado[empleado.id] || [], ahora) : null;
   const j = info?.jornada;
 
-  const boton = {
-    padding: "14px 0", borderRadius: 12, border: `1.5px solid ${G.divider}`, background: "#fff",
-    color: G.dark, fontSize: 18, fontWeight: 700, cursor: "pointer", fontFamily: "inherit",
-  };
+  const ORO = G.goldLight;
+  const COLOR = { entrada: "#2ecc71", comida_inicio: "#f5a623", comida_fin: "#4aa3ff", salida: "#ff6b5e" };
+  // Anillo de la comida: se llena conforme pasan los 30 minutos
+  const van = j?.comidaInicio && !j.comidaFin ? minutosEntre(j.comidaInicio.creadoEn.toDate(), ahora) : null;
+  const R = 52, LARGO = 2 * Math.PI * R;
+  const iniciales = (n) => String(n || "").split(" ").filter(Boolean).slice(0, 2).map(x => x[0].toUpperCase()).join("");
 
-  return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 600, background: "rgba(10,10,10,.75)",
-      display: "flex", alignItems: "center", justifyContent: "center", padding: 16, fontFamily: FONT_BODY }}>
-      <div style={{ background: G.offWhite, borderRadius: 20, width: "100%", maxWidth: 360,
-        maxHeight: "92vh", overflowY: "auto" }}>
-        <div style={{ background: G.dark, borderBottom: `3px solid ${G.gold}`, padding: "14px 18px",
-          display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <p style={{ margin: 0, color: G.goldLight, fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 700 }}>
-            Checador · {hora(ahora)}</p>
-          <button onClick={onClose} aria-label="Cerrar" style={{ background: "none", border: "none",
-            color: "#ccc", fontSize: 18, cursor: "pointer" }}>✕</button>
+  return createPortal(
+    <div className="chk" role="dialog" aria-label="Checador">
+      <style>{`
+        .chk { position:fixed; inset:0; z-index:650; overflow-y:auto; padding:16px; display:flex; font-family:${FONT_BODY}; color:#fff;
+          background:radial-gradient(circle at 20% 10%, ${G.gold}55, transparent 45%), radial-gradient(circle at 85% 90%, ${G.goldBg}88, transparent 50%), rgba(8,7,6,.96);
+          animation:chkIn .25s ease; }
+        .chk button { font-family:inherit; cursor:pointer; }
+        .chk-card { width:100%; max-width:390px; margin:auto; text-align:center; }
+        .chk-reloj { font-family:${FONT_DISPLAY}; font-size:68px; font-weight:700; line-height:1; margin:10px 0 2px; font-variant-numeric:tabular-nums;
+          background:linear-gradient(135deg,${G.gold},${ORO},${G.gold}); -webkit-background-clip:text; background-clip:text; color:transparent; }
+        .chk-reloj small { font-size:28px; }
+        .chk-tecla { height:68px; border-radius:50%; width:68px; margin:0 auto; border:1.5px solid ${ORO}66; background:rgba(255,255,255,.06);
+          color:#fff; font-size:25px; font-weight:600; transition:transform .12s, background .2s, box-shadow .2s; }
+        .chk-tecla:hover:not(:disabled) { background:${ORO}33; box-shadow:0 0 22px ${ORO}55; }
+        .chk-tecla:active:not(:disabled) { transform:scale(.9); background:${ORO}; color:#111; }
+        .chk-tecla:disabled { opacity:.4; }
+        .chk-punto { width:16px; height:16px; border-radius:50%; border:2px solid ${ORO}; transition:background .15s, transform .15s; }
+        .chk-punto.on { background:${ORO}; transform:scale(1.25); box-shadow:0 0 12px ${ORO}; }
+        .chk-accion { width:100%; padding:19px; border:none; border-radius:16px; font-size:18px; font-weight:700; color:#10100e; transition:transform .2s, filter .2s; }
+        .chk-accion:hover:not(:disabled) { transform:translateY(-3px); filter:brightness(1.1); }
+        @keyframes chkIn { from{opacity:0} to{opacity:1} }
+        @media (prefers-reduced-motion: reduce) { .chk, .chk * { animation:none !important; transition:none !important; } }
+      `}</style>
+      <div className="chk-card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <Marca alto={46} />
+          <button onClick={onClose} aria-label="Cerrar" style={{ width: 42, height: 42, borderRadius: "50%",
+            border: `1px solid ${ORO}66`, background: "none", color: "#fff", fontSize: 18 }}>✕</button>
         </div>
+        <p className="chk-reloj">{hora(ahora)}</p>
+        <p style={{ margin: "0 0 18px", color: "#d9d0bf" }}>
+          {ahora.toLocaleDateString("es-MX", { weekday: "long", day: "numeric", month: "long" })}</p>
 
-        <div style={{ padding: 18 }}>
-          {aviso && <p role="status" style={{ background: "#eafaf1", color: "#1a7a40", fontWeight: 700,
-            borderRadius: 10, padding: "9px 12px", fontSize: 13, margin: "0 0 12px" }}>{aviso}</p>}
-          {error && <p role="alert" style={{ color: "#c0392b", fontWeight: 700, fontSize: 13,
-            margin: "0 0 12px" }}>{error}</p>}
+        {aviso && <p role="status" style={{ background: "#2ecc71", color: "#08210f", fontWeight: 700,
+          borderRadius: 14, padding: "12px 14px", margin: "0 0 14px" }}>{aviso}</p>}
+        {error && <p role="alert" style={{ color: "#ff8a7a", fontWeight: 700, margin: "0 0 12px" }}>{error}</p>}
 
-          {!empleado ? (
-            <>
-              <p style={{ textAlign: "center", color: G.textSub, margin: "0 0 10px", fontSize: 13 }}>
-                {busy ? "Verificando…" : listo ? "Escribe tu PIN" : "Cargando…"}</p>
-              <div style={{ display: "flex", justifyContent: "center", gap: 10, marginBottom: 14 }}>
-                {[0,1,2,3].map(i => <span key={i} style={{ width: 14, height: 14, borderRadius: "50%",
-                  border: `2px solid ${G.gold}`, background: i < pin.length ? G.gold : "transparent" }} />)}
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 8 }}>
-                {["1","2","3","4","5","6","7","8","9","C","0","⌫"].map(k => (
-                  <button key={k} disabled={busy || !listo} style={boton}
-                    onClick={() => k === "C" ? setPin("") : k === "⌫" ? setPin(p => p.slice(0, -1)) : teclear(k)}>
-                    {k}</button>
-                ))}
-              </div>
-              {enComida.length > 0 && (
-                <div style={{ marginTop: 16, borderTop: `1px solid ${G.divider}`, paddingTop: 10 }}>
-                  <p style={{ margin: "0 0 6px", fontWeight: 700, fontSize: 13, color: G.dark }}>En comida ahora</p>
-                  {enComida.map(({ regs, e }) => {
-                    const van = minutosEntre(e.jornada.comidaInicio.creadoEn.toDate(), ahora);
-                    return (
-                      <div key={regs[0].empleadoId} style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
-                        <span style={{ color: G.textSub }}>{regs[0].empleadoNombre}</span>
-                        <span style={{ fontWeight: 700, color: van > COMIDA_MIN ? "#c0392b" : G.dark }}>
-                          {van} de {COMIDA_MIN} min</span>
+        {!empleado ? (
+          <>
+            <p style={{ margin: "0 0 12px", letterSpacing: 2, fontSize: 13, color: ORO }}>
+              {busy ? "VERIFICANDO…" : listo ? "ESCRIBE TU PIN" : "CARGANDO…"}</p>
+            <div style={{ display: "flex", justifyContent: "center", gap: 16, marginBottom: 20 }}>
+              {[0,1,2,3].map(i => <span key={i} className={`chk-punto ${i < pin.length ? "on" : ""}`} />)}
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, maxWidth: 280, margin: "0 auto" }}>
+              {["1","2","3","4","5","6","7","8","9","C","0","⌫"].map(k => (
+                <button key={k} className="chk-tecla" disabled={busy || !listo}
+                  onClick={() => k === "C" ? setPin("") : k === "⌫" ? setPin(p => p.slice(0, -1)) : teclear(k)}>{k}</button>
+              ))}
+            </div>
+            {enComida.length > 0 && (
+              <div style={{ marginTop: 22, textAlign: "left", background: "rgba(255,255,255,.07)", borderRadius: 16, padding: "12px 16px" }}>
+                <p style={{ margin: "0 0 8px", fontWeight: 700, color: ORO }}>En comida ahora</p>
+                {enComida.map(({ regs, e }) => {
+                  const m = minutosEntre(e.jornada.comidaInicio.creadoEn.toDate(), ahora);
+                  const c = m > COMIDA_MIN ? "#ff6b5e" : "#f5a623";
+                  return (
+                    <div key={regs[0].empleadoId} style={{ marginBottom: 8 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14 }}>
+                        <span>{regs[0].empleadoNombre}</span>
+                        <strong style={{ color: c }}>{m} de {COMIDA_MIN} min</strong>
                       </div>
-                    );
-                  })}
+                      <div style={{ height: 6, borderRadius: 4, background: "rgba(255,255,255,.12)" }}>
+                        <div style={{ width: `${Math.min(100, m / COMIDA_MIN * 100)}%`, height: "100%", borderRadius: 4, background: c }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <div style={{ width: 74, height: 74, borderRadius: "50%", margin: "0 auto 8px", display: "flex", alignItems: "center",
+              justifyContent: "center", background: `linear-gradient(135deg,${G.gold},${ORO})`, color: "#111", fontSize: 26, fontWeight: 700 }}>
+              {iniciales(empleado.nombre)}</div>
+            <p style={{ margin: "0 0 12px", fontFamily: FONT_DISPLAY, fontSize: 32, fontWeight: 700 }}>{empleado.nombre}</p>
+
+            {van !== null && (
+              <svg width="130" height="130" viewBox="0 0 130 130" aria-label={`${van} de ${COMIDA_MIN} minutos de comida`}>
+                <circle cx="65" cy="65" r={R} fill="none" stroke="rgba(255,255,255,.14)" strokeWidth="11" />
+                <circle cx="65" cy="65" r={R} fill="none" strokeWidth="11" strokeLinecap="round"
+                  stroke={van > COMIDA_MIN ? "#ff6b5e" : "#f5a623"} strokeDasharray={LARGO}
+                  strokeDashoffset={LARGO * (1 - Math.min(1, van / COMIDA_MIN))} transform="rotate(-90 65 65)" />
+                <text x="65" y="68" textAnchor="middle" fill="#fff" fontSize="30" fontWeight="700">{van}</text>
+                <text x="65" y="88" textAnchor="middle" fill="#d9d0bf" fontSize="12">min</text>
+              </svg>
+            )}
+
+            <div style={{ margin: "8px 0 16px", background: "rgba(255,255,255,.07)", borderRadius: 16, padding: "12px 16px" }}>
+              {!j && <p style={{ margin: 0, color: "#d9d0bf" }}>Sin entrada registrada.</p>}
+              {j && [["entrada", j.entrada], ["comida_inicio", j.comidaInicio],
+                ["comida_fin", j.comidaFin], ["salida", j.salida]].filter(x => x[1]).map(([t, r]) => (
+                <div key={t} style={{ display: "flex", justifyContent: "space-between", padding: "3px 0" }}>
+                  <span><span style={{ display: "inline-block", width: 8, height: 8, borderRadius: "50%", background: COLOR[t], marginRight: 8 }} />{TIPOS[t]}</span>
+                  <strong>{hora(r.creadoEn.toDate())}</strong>
                 </div>
-              )}
-            </>
-          ) : (
-            <>
-              <p style={{ margin: 0, fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 700, color: G.dark }}>
-                {empleado.nombre}</p>
-              <div style={{ margin: "8px 0 14px", fontSize: 13, color: G.textSub }}>
-                {!j && <p style={{ margin: 0 }}>Sin entrada registrada.</p>}
-                {j && [["entrada", j.entrada], ["comida_inicio", j.comidaInicio],
-                  ["comida_fin", j.comidaFin], ["salida", j.salida]].filter(x => x[1]).map(([t, r]) => (
-                  <div key={t} style={{ display: "flex", justifyContent: "space-between" }}>
-                    <span>{TIPOS[t]}</span><strong>{hora(r.creadoEn.toDate())}</strong>
-                  </div>
-                ))}
-                {info.estado === "comida" && (
-                  <p style={{ margin: "8px 0 0", fontWeight: 700, color: G.dark }}>
-                    Debes regresar a las {hora(new Date(j.comidaInicio.creadoEn.toDate().getTime() + COMIDA_MIN * 60000))}
-                  </p>
-                )}
-                {j?.excesoComidaMin > 0 && <p style={{ margin: "8px 0 0", color: "#c0392b", fontWeight: 700 }}>
-                  Comida excedida por {j.excesoComidaMin} min</p>}
-                {info.estado === "terminado" && <p style={{ margin: "8px 0 0" }}>Tu jornada de hoy ya está cerrada.</p>}
-              </div>
-              <div style={{ display: "grid", gap: 8 }}>
-                {info.acciones.map((tipo, i) => (
-                  <button key={tipo} disabled={busy} onClick={() => marcar(tipo)} style={{ ...boton, fontSize: 15,
-                    background: i === 0 ? G.gold : "#fff", borderColor: G.gold }}>
-                    {tipo === "comida_inicio" ? `Salir a comer (${COMIDA_MIN} min)` : `Marcar ${TIPOS[tipo].toLowerCase()}`}
-                  </button>
-                ))}
-                <button onClick={() => { setEmpleado(null); setError(""); }}
-                  style={{ ...boton, fontSize: 13, background: "transparent" }}>Cambiar de empleado</button>
-              </div>
-            </>
-          )}
-        </div>
+              ))}
+              {info.estado === "comida" && <p style={{ margin: "10px 0 0", fontWeight: 700, color: ORO }}>
+                Debes regresar a las {hora(new Date(j.comidaInicio.creadoEn.toDate().getTime() + COMIDA_MIN * 60000))}</p>}
+              {j?.excesoComidaMin > 0 && <p style={{ margin: "10px 0 0", color: "#ff8a7a", fontWeight: 700 }}>
+                Comida excedida por {j.excesoComidaMin} min</p>}
+              {info.estado === "terminado" && <p style={{ margin: "10px 0 0" }}>Tu jornada de hoy ya está cerrada.</p>}
+            </div>
+            <div style={{ display: "grid", gap: 10 }}>
+              {info.acciones.map(tipo => (
+                <button key={tipo} className="chk-accion" disabled={busy} onClick={() => marcar(tipo)} style={{ background: COLOR[tipo] }}>
+                  {tipo === "comida_inicio" ? `Salir a comer (${COMIDA_MIN} min)` : `Marcar ${TIPOS[tipo].toLowerCase()}`}
+                </button>
+              ))}
+              <button onClick={() => { setEmpleado(null); setError(""); }} style={{ background: "none", border: "none",
+                color: "#d9d0bf", padding: 10, textDecoration: "underline" }}>Cambiar de empleado</button>
+            </div>
+          </>
+        )}
       </div>
-    </div>
-  );
+    </div>, document.body);
 }

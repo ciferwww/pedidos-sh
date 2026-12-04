@@ -6,6 +6,7 @@ import {
   PROTEINS_SUSHI, PROTEINS_BURGER, PROTEINS_PLAT, SAUCES_BONELESS, SAUCES_ROLL, SUSHI_EXTRAS,
   BOMBA_PRICE, EXTRA_SUSHI, EXTRA_PLAT, referenciaWeb, esPlatilloSushi, fusionarExtrasMenu,
 } from "./pedidos";
+import Marca from "./Marca";
 import Landing, { FONT_DISPLAY, FONT_BODY, FoodImg, useLogo } from "./Landing";
 
 
@@ -24,9 +25,9 @@ const WHATSAPP_NUMBER = "526442049243";
 
 const G = {
   gold:      "#C28E43", goldLight: "#E2BC7E", goldBg: "#8A5A2B",
-  dark:      "#0A0A0A", offWhite:  "#F7F5F1", warmGray: "#EDEAE4",
-  textMain:  "#0A0A0A", textSub:   "#4A443B", divider: "#DDD4C4",
-  cardBg:    "#FFFFFF", green: "#25D366",
+  dark:      "#0A0A0A", offWhite:  "#E6DECF", warmGray: "#D8CDB9",
+  textMain:  "#0A0A0A", textSub:   "#3D362A", divider: "#C5B698",
+  cardBg:    "#F0E9DB", green: "#25D366",
 };
 
 // Opciones de preparación del rollo (editar aquí si cambian)
@@ -101,7 +102,7 @@ function SearchBar({ value, onChange }) {
             padding:"9px 36px 9px 12px",
             border:`1.5px solid ${G.divider}`, borderRadius:10,
             fontSize:13, fontFamily:"inherit",
-            background:"#fff", color:G.textMain, outline:"none",
+            background:G.cardBg, color:G.textMain, outline:"none",
             transition:"border-color .15s"
           }}
           onFocus={e=>{ e.target.style.borderColor=G.gold; }}
@@ -136,7 +137,7 @@ function TagPills({ active, onChange }) {
             style={{
               padding:"4px 12px", borderRadius:20, cursor:"pointer",
               border:`1.5px solid ${isActive ? G.gold : G.divider}`,
-              background: isActive ? G.gold : "#fff",
+              background: isActive ? G.gold : G.cardBg,
               color: isActive ? G.dark : G.textSub,
               fontSize:12, fontWeight:700, whiteSpace:"nowrap",
               transition:"all .15s"
@@ -205,6 +206,16 @@ const SHK_CSS = `
     .shk-layout { grid-template-columns:minmax(0,1fr) 340px; padding-bottom:40px; }
     .shk-cartpanel { display:block; }
     .shk-cartbar { display:none !important; }
+  }
+  .shk-sheet { max-height:92dvh; }
+  @media (max-height:560px) { .shk-sheet-foto { height:80px !important; } }
+  .shk-modal { max-height:90vh; max-height:92dvh; }
+  .shk-modal-head { flex-shrink:0; }
+  .shk-modal-body { min-height:0; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; padding-bottom:calc(24px + env(safe-area-inset-bottom)) !important; }
+  @media (max-width:639px) {
+    .shk-root input, .shk-root textarea, .shk-root select { font-size:16px !important; }
+    .shk-modal { max-height:none; height:100%; border-radius:0 !important; }
+    .shk-step-label { display:none; }
   }
   @media (prefers-reduced-motion: reduce) {
     .shk-sheet, .shk-card, .shk-card-img img { animation:none; transition:none; }
@@ -352,7 +363,7 @@ function ProductSheet({ item, onAdd, onClose, disabled }) {
       <div className="shk-sheet" onClick={e=>e.stopPropagation()}>
         {/* Cabecera con foto */}
         <div style={{position:"relative",flexShrink:0}}>
-          <div style={{position:"relative",height:190,background:G.dark,overflow:"hidden"}}>
+          <div className="shk-sheet-foto" style={{position:"relative",height:190,background:G.dark,overflow:"hidden"}}>
             <FoodImg src={item.imagen} alt={item.name} categoria={item.categoria} />
           </div>
           <button onClick={onClose} aria-label="Cerrar" style={{
@@ -433,7 +444,7 @@ function ProductSheet({ item, onAdd, onClose, disabled }) {
           )}
 
           {item.hasExtras && (
-            <div style={{marginTop:18,background:"#faf7f1",borderRadius:10,padding:"12px 14px",border:`1px solid ${G.divider}`}}>
+            <div style={{marginTop:18,background:G.offWhite,borderRadius:10,padding:"12px 14px",border:`1px solid ${G.divider}`}}>
               <OptTitle hint={`+$${EXTRA_PLAT} cada una`}>Proteína extra</OptTitle>
               <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                 {PROTEINS_PLAT.map(p => (
@@ -447,7 +458,7 @@ function ProductSheet({ item, onAdd, onClose, disabled }) {
             <OptTitle>Instrucciones especiales</OptTitle>
             <textarea value={note} onChange={e=>setNote(e.target.value)} rows={2}
               placeholder="Sin picante, extra queso, sin cebolla…"
-              style={{width:"100%",background:"#fff",border:`1px solid ${G.divider}`,borderRadius:10,
+              style={{width:"100%",background:G.cardBg,border:`1px solid ${G.divider}`,borderRadius:10,
                 color:G.textMain,fontSize:13,padding:"9px 11px",resize:"none",boxSizing:"border-box",fontFamily:"inherit"}} />
           </div>
         </div>
@@ -524,7 +535,7 @@ function CartPanel({ cart, total, count, onRemove, onCheckout, disabled }) {
 
 const qBtn = (G) => ({
   width:32,height:32,borderRadius:"50%",
-  border:`1.5px solid ${G.divider}`,background:"#fff",
+  border:`1.5px solid ${G.divider}`,background:G.cardBg,
   color:G.dark,fontSize:17,cursor:"pointer",
   display:"flex",alignItems:"center",justifyContent:"center"
 });
@@ -682,7 +693,7 @@ function Field({ label, value, onChange, placeholder, type="text" }) {
       <Label>{label}</Label>
       <input type={type} value={value} onChange={e=>onChange(e.target.value)}
         placeholder={placeholder} style={{
-          width:"100%",background:"#fff",border:`1px solid ${G.divider}`,
+          width:"100%",background:G.cardBg,border:`1px solid ${G.divider}`,
           borderRadius:8,color:G.textMain,fontSize:14,padding:"9px 12px",
           boxSizing:"border-box",fontFamily:"inherit"}} />
     </div>
@@ -762,13 +773,13 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
             </div>
           )}
           {!isPagoTarjeta && (
-            <div style={{background:"#faf7f1",borderRadius:12,padding:"12px 16px",
+            <div style={{background:G.offWhite,borderRadius:12,padding:"12px 16px",
               border:`1px solid ${G.gold}`, marginBottom:20,
               display:"flex",flexDirection:"column",gap:4}}>
               <p style={{color:G.textSub,fontSize:12,margin:0}}>
                 Guarda tu número de referencia:
               </p>
-              <p style={{color:G.gold,fontFamily:FONT_DISPLAY,
+              <p style={{color:G.goldBg,fontFamily:FONT_DISPLAY,
                 fontSize:22,fontWeight:900,margin:0,letterSpacing:2}}>
                 #{confirmedTurno}
               </p>
@@ -787,17 +798,16 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
 
   return (
     <div style={{position:"fixed",inset:0,background:"rgba(10,10,10,.82)",
-      zIndex:300,display:"flex",flexDirection:"column",
+      zIndex:600,display:"flex",flexDirection:"column",
       alignItems:"center",justifyContent:"flex-end"}} onClick={onClose}>
-      <div onClick={e=>e.stopPropagation()} style={{
+      <div className="shk-modal" onClick={e=>e.stopPropagation()} style={{
         background:G.offWhite,borderRadius:"20px 20px 0 0",
-        width:"100%",maxWidth:640,maxHeight:"90vh",
+        width:"100%",maxWidth:640,
         display:"flex",flexDirection:"column",borderTop:`3px solid ${G.gold}`}}>
 
-        <div style={{padding:"16px 20px 12px",borderBottom:`1px solid ${G.divider}`,
+        <div className="shk-modal-head" style={{padding:"16px 20px 12px",borderBottom:`1px solid ${G.divider}`,
           display:"flex",alignItems:"center",gap:12}}>
-          <span style={{fontFamily:FONT_DISPLAY,color:G.gold,fontSize:13,fontWeight:700}}>
-            SHEKINAH</span>
+          <Marca alto={40} color={G.goldBg} />
           <div style={{display:"flex",gap:6,marginLeft:"auto",alignItems:"center"}}>
             {STEPS.map((s,i)=>(
               <div key={s} style={{display:"flex",alignItems:"center",gap:4}}>
@@ -805,7 +815,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
                   display:"flex",alignItems:"center",justifyContent:"center",
                   background:step===i+1?G.gold:step>i+1?G.goldBg:G.divider,
                   color:step>i?"#fff":G.textSub}}>{i+1}</div>
-                <span style={{fontSize:10,color:step===i+1?G.gold:G.textSub,fontWeight:700}}>{s}</span>
+                <span className="shk-step-label" style={{fontSize:10,color:step===i+1?G.gold:G.textSub,fontWeight:700}}>{s}</span>
                 {i<2&&<span style={{color:G.divider,fontSize:11}}>›</span>}
               </div>
             ))}
@@ -814,7 +824,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
             color:G.textSub,fontSize:20,cursor:"pointer",marginLeft:8}}>✕</button>
         </div>
 
-        <div style={{overflowY:"auto",padding:"16px 20px",flex:1}}>
+        <div className="shk-modal-body" style={{overflowY:"auto",padding:"16px 20px",flex:1}}>
 
           {step===1 && (
             <>
@@ -823,7 +833,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
                 <div key={i} style={{background:G.cardBg,borderRadius:9,
                   border:`1px solid ${G.divider}`,padding:"10px 12px",marginBottom:8}}>
                   <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start"}}>
-                    <p style={{color:G.gold,fontWeight:800,margin:0,fontSize:14,
+                    <p style={{color:G.goldBg,fontWeight:800,margin:0,fontSize:14,
                       fontFamily:FONT_DISPLAY,flex:1}}>
                       {item.qty>1&&<span style={{color:G.goldBg}}>{item.qty}× </span>}
                       {item.name}
@@ -852,7 +862,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
               <div style={{display:"flex",justifyContent:"space-between",
                 borderTop:`2px solid ${G.divider}`,paddingTop:10,marginTop:4}}>
                 <p style={{color:G.dark,fontWeight:800,fontSize:15,margin:0}}>Subtotal</p>
-                <p style={{color:G.gold,fontWeight:900,fontSize:20,margin:0,
+                <p style={{color:G.goldBg,fontWeight:900,fontSize:20,margin:0,
                   fontFamily:FONT_DISPLAY}}>${subtotal}</p>
               </div>
               {suggestions.length>0 && onQuickAdd && (
@@ -865,9 +875,9 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
                         borderRadius:10,padding:"9px 10px",display:"flex",flexDirection:"column",gap:6}}>
                         <p style={{margin:0,color:G.dark,fontWeight:800,fontSize:12,lineHeight:1.25}}>{s.name}</p>
                         <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginTop:"auto"}}>
-                          <span style={{color:G.gold,fontWeight:900,fontSize:13}}>${s.price}</span>
+                          <span style={{color:G.goldBg,fontWeight:900,fontSize:13}}>${s.price}</span>
                           <button onClick={()=>onQuickAdd(s)} style={{padding:"3px 10px",borderRadius:7,
-                            border:`1.5px solid ${G.gold}`,background:"transparent",color:G.gold,
+                            border:`1.5px solid ${G.gold}`,background:"transparent",color:G.goldBg,
                             fontWeight:800,fontSize:12,cursor:"pointer"}}>+ Agregar</button>
                         </div>
                       </div>
@@ -964,19 +974,19 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
                     {item.qty>1&&`${item.qty}× `}{item.name}
                     {item.bomba&&" · Bomba"}{item.protein&&` (${item.protein})`}{item.preparacion&&` · ${item.preparacion}`}
                   </span>
-                  <span style={{color:G.gold,fontWeight:800,fontSize:13}}>${item.totalPrice}</span>
+                  <span style={{color:G.goldBg,fontWeight:800,fontSize:13}}>${item.totalPrice}</span>
                 </div>
               ))}
               {delivery==="domicilio"&&(
                 <div style={{display:"flex",justifyContent:"space-between",marginBottom:4}}>
                   <span style={{color:G.textSub,fontSize:13}}>Costo de envío</span>
-                  <span style={{color:G.gold,fontWeight:800,fontSize:13}}>${deliveryCost}</span>
+                  <span style={{color:G.goldBg,fontWeight:800,fontSize:13}}>${deliveryCost}</span>
                 </div>
               )}
               <Divider />
               <div style={{display:"flex",justifyContent:"space-between",marginBottom:16}}>
                 <p style={{color:G.dark,fontWeight:800,fontSize:16,margin:0}}>Total a pagar</p>
-                <p style={{color:G.gold,fontWeight:900,fontSize:22,margin:0,
+                <p style={{color:G.goldBg,fontWeight:900,fontSize:22,margin:0,
                   fontFamily:FONT_DISPLAY}}>${total}</p>
               </div>
 
@@ -1007,7 +1017,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
                 </div>
               ) : (
                 /* ── Opción B: Efectivo / Transferencia / Terminal → WhatsApp ── */
-                <div style={{background:"#faf7f1",border:`1.5px solid ${G.gold}`,borderRadius:12,padding:"14px 16px",marginBottom:8}}>
+                <div style={{background:G.offWhite,border:`1.5px solid ${G.gold}`,borderRadius:12,padding:"14px 16px",marginBottom:8}}>
                   <p style={{color:G.goldBg,fontWeight:800,fontSize:13,margin:"0 0 4px"}}>
                     {payment==="efectivo"?"Pago en efectivo"
                      :payment==="transferencia"?"Pago por transferencia"
@@ -1420,7 +1430,7 @@ function App() {
                       style={{
                         padding:"8px 16px",borderRadius:22,cursor:"pointer",whiteSpace:"nowrap",
                         border:`1.5px solid ${on?G.gold:G.divider}`,
-                        background:on?G.gold:"#fff",color:on?G.dark:G.textSub,
+                        background:on?G.gold:G.cardBg,color:on?G.dark:G.textSub,
                         fontWeight:700,fontSize:13,transition:"all .15s"
                       }}>{c}</button>
                   );

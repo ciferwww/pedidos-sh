@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from "react";
 import { onSnapshot, addDoc, getDoc, serverTimestamp } from "firebase/firestore";
 import { useTenant, useTenantConfig } from "./TenantContext";
 import { FONT_DISPLAY, FONT_BODY, FoodImg, useLogo, LOGO_FLAMA } from "./Landing";
-import Checador from "./Checador";
 import {
   PROTEINS_SUSHI, PROTEINS_BURGER, PROTEINS_PLAT, SAUCES_BONELESS, SAUCES_ROLL, SUSHI_EXTRAS,
   BOMBA_PRICE, EXTRA_SUSHI, EXTRA_PLAT, MXN, redondear, sinEmoji, camposPeriodo, nuevoTurno,
@@ -29,7 +28,7 @@ function useIsMobile(bp = 860) {
 }
 
 const css = (G) => `
-  .pos-root { font-family:${FONT_BODY}; background:${G.offWhite}; display:grid; grid-template-columns:minmax(0,1fr) 370px; animation:posFade .35s ease both; }
+  .pos-root { font-family:${FONT_BODY}; background:${G.offWhite}; display:grid; grid-template-columns:minmax(0,1fr) 370px; }
   .pos-root button, .pos-root input, .pos-root textarea { font-family:inherit; }
   .pos-root button:focus-visible { outline:2px solid ${G.gold}; outline-offset:2px; }
   .pos-menu { overflow-y:auto; min-height:0; }
@@ -64,7 +63,7 @@ const css = (G) => `
   .pos-cats-wrap { background:rgba(248,245,239,.95); backdrop-filter:blur(8px); border-bottom:1px solid ${G.divider}; padding:9px 16px; }
   .pos-cats { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; }
   .pos-pill { padding:9px 16px; border-radius:22px; cursor:pointer; white-space:nowrap; font-weight:600; font-size:13px;
-    border:1.5px solid ${G.divider}; background:#fff; color:${G.textSub};
+    border:1.5px solid ${G.divider}; background:${G.cardBg}; color:${G.textSub};
     transition:transform .22s cubic-bezier(.2,.7,.2,1), background .22s, border-color .22s, color .22s, box-shadow .22s; }
   .pos-pill:hover { transform:translateY(-2px); border-color:${G.gold}; color:${G.dark}; box-shadow:0 6px 16px rgba(10,10,10,.08); }
   .pos-pill:active { transform:scale(.96); }
@@ -110,12 +109,12 @@ const css = (G) => `
   .pos-cta.off:hover { transform:none; box-shadow:none; }
   .pos-overlay { position:fixed; inset:0; background:rgba(10,10,10,.72); backdrop-filter:blur(4px); z-index:500;
     display:flex; align-items:center; justify-content:center; padding:12px; animation:posFade .22s ease both; }
-  .pos-sheet { background:${G.offWhite}; width:100%; max-width:480px; max-height:92vh; border-radius:20px; overflow:hidden;
+  .pos-sheet { background:${G.offWhite}; width:100%; max-width:480px; max-height:92vh; max-height:92dvh; border-radius:20px; overflow:hidden;
     display:flex; flex-direction:column; box-shadow:0 24px 60px rgba(0,0,0,.4); animation:posSheetIn .32s cubic-bezier(.2,.7,.2,1) both; }
-  .pos-input { width:100%; box-sizing:border-box; padding:10px 12px; border-radius:10px; border:1.5px solid ${G.divider}; background:#fff; color:${G.dark}; font-size:14px;
+  .pos-input { width:100%; box-sizing:border-box; padding:10px 12px; border-radius:10px; border:1.5px solid ${G.divider}; background:${G.cardBg}; color:${G.dark}; font-size:14px;
     transition:border-color .2s, box-shadow .2s; }
   .pos-input:focus { outline:none; border-color:${G.gold}; box-shadow:0 0 0 3px ${G.gold}2e; }
-  .pos-qty { width:34px; height:34px; border-radius:50%; border:1.5px solid ${G.divider}; background:#fff; color:${G.dark}; font-size:17px; cursor:pointer;
+  .pos-qty { width:34px; height:34px; border-radius:50%; border:1.5px solid ${G.divider}; background:${G.cardBg}; color:${G.dark}; font-size:17px; cursor:pointer;
     transition:transform .18s, border-color .18s, background .18s; }
   .pos-qty:hover { border-color:${G.gold}; background:${G.offWhite}; transform:scale(1.08); }
   .pos-qty:active { transform:scale(.92); }
@@ -132,7 +131,9 @@ const css = (G) => `
   @media (max-width:859px) {
     .pos-root { display:block; }
     .pos-menu { overflow:visible; }
-    .pos-cart { border-left:none; border-top:3px solid ${G.gold}; }
+    .pos-cart { display:none; }
+    .pos-cart.abierto { display:block; position:fixed; inset:0; z-index:450; overflow-y:auto; border:none; padding-bottom:env(safe-area-inset-bottom); }
+    .pos-root input, .pos-root textarea { font-size:16px !important; }
     .pos-bar { position:static; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -164,13 +165,13 @@ function Hoja({ titulo, onClose, G, children, pie }) {
   return (
     <div className="pos-overlay">
       <div className="pos-sheet" role="dialog" aria-label={titulo}>
-        <div className="pos-cart-head" style={{ padding: "14px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+        <div className="pos-cart-head" style={{ flexShrink: 0, padding: "14px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
           <p style={{ margin: 0, color: G.goldLight, fontFamily: FONT_DISPLAY, fontSize: 24, fontWeight: 700, position: "relative" }}>{titulo}</p>
           <button onClick={onClose} aria-label="Cerrar" style={{ background: "none", border: "none",
             color: "#ccc", fontSize: 18, cursor: "pointer", position: "relative" }}>✕</button>
         </div>
-        <div style={{ padding: 18, overflowY: "auto", flex: 1 }}>{children}</div>
-        {pie && <div style={{ padding: "12px 18px 16px", borderTop: `1px solid ${G.divider}`, background: "#fff" }}>{pie}</div>}
+        <div style={{ padding: 18, overflowY: "auto", flex: 1, minHeight: 0 }}>{children}</div>
+        {pie && <div style={{ flexShrink: 0, padding: "12px 18px 16px", borderTop: `1px solid ${G.divider}`, background: G.cardBg }}>{pie}</div>}
       </div>
     </div>
   );
@@ -280,7 +281,8 @@ const aArticulo = (i) => ({
   esPaquete: !!i.esPaquete, itemsPaquete: i.itemsPaquete || [],
 });
 
-export default function POS({ onPedidoCreado, G }) {
+// mesero + mesaFija: se manda a cocina y se cobra después desde Mesas
+export default function POS({ onPedidoCreado, G, mesero, mesaFija }) {
   const { db, colRef, configDocRef, tenantId, playAddToCart } = useTenant();
   const { brand } = useTenantConfig();
   const logo = useLogo();
@@ -295,7 +297,8 @@ export default function POS({ onPedidoCreado, G }) {
   const [cat, setCat] = useState("");
   const [busqueda, setBusqueda] = useState("");
   const [cart, setCart] = useState([]);
-  const [mesa, setMesa] = useState("");
+  const [mesa, setMesa] = useState(mesaFija || "");
+  const [verCarrito, setVerCarrito] = useState(false);
   const [pago, setPago] = useState("efectivo");
   const [recibido, setRecibido] = useState("");
   const [desc, setDesc] = useState(null); // { tipo: "%"|"$", valor: "" }
@@ -306,7 +309,6 @@ export default function POS({ onPedidoCreado, G }) {
   const [combo, setCombo] = useState(null);
   const [editando, setEditando] = useState(null); // { uid, valor }
   const [verWA, setVerWA] = useState(false);
-  const [verChecador, setVerChecador] = useState(false);
 
   useEffect(() => {
     const medir = () => {
@@ -350,7 +352,7 @@ export default function POS({ onPedidoCreado, G }) {
   const total = redondear(subtotal - descuento);
   const piezas = cart.reduce((s, i) => s + i.cantidad, 0);
   const pagaCon = parseFloat(recibido);
-  const falta = pago === "efectivo" && recibido !== "" && pagaCon < total;
+  const falta = !mesero && pago === "efectivo" && recibido !== "" && pagaCon < total;
   const bloqueado = sending || !cart.length || falta;
 
   const agregar = (linea) => { playAddToCart(); setUltima(null); setCart(p => [...p, linea]); };
@@ -389,7 +391,8 @@ export default function POS({ onPedidoCreado, G }) {
       await addDoc(colRef("pedidos"), {
         nombre: m ? "Mesa " + m : "Mostrador",
         telefono: "", entrega: "recoger", direccion: "", mesa: m,
-        pago, costoEnvio: 0,
+        pago: mesero ? "por cobrar" : pago, costoEnvio: 0,
+        ...(mesero ? { pagado: false, mesero } : {}),
         articulos: cart.map(aArticulo),
         subtotal, descuentoAplicado: descuento, tipoDescuento: desc?.tipo || "%",
         total, totalFinal: total,
@@ -397,8 +400,8 @@ export default function POS({ onPedidoCreado, G }) {
         creadoEn: serverTimestamp(), ...camposPeriodo(),
       });
       setUltima({ turno, total, mesa: m,
-        cambio: pago === "efectivo" && pagaCon >= total ? redondear(pagaCon - total) : 0 });
-      setCart([]); setMesa(""); setDesc(null); setRecibido(""); setPago("efectivo");
+        cambio: !mesero && pago === "efectivo" && pagaCon >= total ? redondear(pagaCon - total) : 0 });
+      setCart([]); setMesa(mesaFija || ""); setDesc(null); setRecibido(""); setPago("efectivo");
       onPedidoCreado?.();
     } catch (e) {
       console.error(e);
@@ -432,15 +435,15 @@ export default function POS({ onPedidoCreado, G }) {
               <div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <span style={{ fontFamily: FONT_DISPLAY, fontSize: 23, fontWeight: 700, color: G.goldLight, letterSpacing: .6, lineHeight: 1 }}>
-                    Punto de Venta
+                    {mesero ? `Menú · Mesa ${mesaFija}` : "Punto de Venta"}
                   </span>
                   <span className="pos-live-pill">
                     <span className="pos-live-dot" aria-hidden="true" />
-                    Caja activa · {productos.length} platillos
+                    {mesero ? "" : "Caja activa · "}{productos.length} platillos
                   </span>
                 </div>
                 <p style={{ margin: "3px 0 0", fontSize: 11.5, color: "#c9bfa9" }}>
-                  {nombreNegocio} · Selecciona productos para armar el ticket
+                  {nombreNegocio} · {mesero ? "Toca para agregar a la comanda" : "Selecciona productos para armar el ticket"}
                 </p>
               </div>
             </div>
@@ -464,12 +467,11 @@ export default function POS({ onPedidoCreado, G }) {
                     }}>✕</button>
                 )}
               </div>
-              <button id="btn-checador" onClick={() => setVerChecador(true)} className="pos-hero-btn gold">
-                Checador
-              </button>
+              {!mesero && <>
               <button id="btn-open-wa-modal" onClick={() => setVerWA(true)} className="pos-hero-btn ghost">
                 Pedido WhatsApp
               </button>
+              </>}
             </div>
           </div>
 
@@ -518,11 +520,16 @@ export default function POS({ onPedidoCreado, G }) {
         </div>
       </div>
 
-      <aside id="pos-cart-panel" className="pos-cart">
+      <aside id="pos-cart-panel" className={`pos-cart ${verCarrito ? "abierto" : ""}`}>
         <div className="pos-cart-head">
+          {isMobile && (
+            <button type="button" onClick={() => setVerCarrito(false)} style={{ position: "relative", background: "none",
+              border: `1px solid ${G.goldLight}`, color: G.goldLight, borderRadius: 999, padding: "7px 14px", marginBottom: 10, cursor: "pointer" }}>
+              ← Seguir agregando</button>
+          )}
           <p style={{ margin: "0 0 8px", color: G.goldLight, fontFamily: FONT_DISPLAY, fontSize: 22, fontWeight: 700, position: "relative" }}>
             Pedido actual{piezas ? ` (${piezas})` : ""}</p>
-          <input id="pos-mesa" className="pos-input" value={mesa} onChange={e => setMesa(e.target.value)}
+          <input id="pos-mesa" className="pos-input" value={mesa} onChange={e => setMesa(e.target.value)} readOnly={!!mesaFija}
             placeholder="Número de mesa (vacío = mostrador)" style={{ position: "relative" }} />
         </div>
 
@@ -550,7 +557,7 @@ export default function POS({ onPedidoCreado, G }) {
                     ...i.extras, ...i.platExtras.map(p => `+ ${p}`), ...(i.itemsPaquete || [])].filter(Boolean).join(", ")}
                 </p>
                 {i.nota && <p style={{ margin: "2px 0 0", fontSize: 12, color: "#a8620a", fontStyle: "italic" }}>{i.nota}</p>}
-                {editando?.uid === i.uid ? (
+                {mesero ? <p style={{ margin: "3px 0 0", fontSize: 11, color: G.goldBg }}>{MXN(i.precio)} c/u</p> : editando?.uid === i.uid ? (
                   <input className="pos-input" type="number" min="0" autoFocus value={editando.valor}
                     style={{ width: 100, marginTop: 4, padding: "4px 8px" }}
                     onChange={e => setEditando({ uid: i.uid, valor: e.target.value })}
@@ -577,7 +584,7 @@ export default function POS({ onPedidoCreado, G }) {
         </div>
 
         <div style={{ padding: 14, borderTop: `1px solid ${G.divider}`, background: G.offWhite }}>
-          {cart.length > 0 && (desc ? (
+          {!mesero && cart.length > 0 && (desc ? (
             <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
               {["%","$"].map(t => <Pill key={t} on={desc.tipo === t} onClick={() => setDesc({ ...desc, tipo: t })}>{t}</Pill>)}
               <input id="discount-value" className="pos-input" type="number" min="0" autoFocus value={desc.valor}
@@ -590,13 +597,13 @@ export default function POS({ onPedidoCreado, G }) {
               Aplicar descuento</button>
           ))}
 
-          <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+          {!mesero && <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
             {PAGOS.map(([v, l]) => (
               <Pill key={v} id={`pos-payment-${v}`} on={pago === v} onClick={() => setPago(v)}
                 style={{ flex: 1, padding: "9px 4px", fontSize: 12 }}>{l}</Pill>
             ))}
-          </div>
-          {pago === "efectivo" && cart.length > 0 && (
+          </div>}
+          {!mesero && pago === "efectivo" && cart.length > 0 && (
             <div style={{ marginBottom: 10 }}>
               <input id="pos-efectivo-recibido" className="pos-input" type="number" min="0" value={recibido}
                 onChange={e => setRecibido(e.target.value)} placeholder="Paga con (vacío = exacto)" />
@@ -615,20 +622,20 @@ export default function POS({ onPedidoCreado, G }) {
           </div>
           {error && <p role="alert" style={{ color: "#c0392b", fontWeight: 700, fontSize: 13, margin: "0 0 8px" }}>{error}</p>}
           <button id="btn-cobrar" onClick={cobrar} disabled={bloqueado} className={`pos-cta ${bloqueado ? "off" : ""}`}>
-            {sending ? "Registrando…" : "Cobrar y enviar a cocina"}</button>
+            {sending ? "Registrando…" : mesero ? "Enviar a cocina" : "Cobrar y enviar a cocina"}</button>
         </div>
       </aside>
 
-      {isMobile && cart.length > 0 && (
-        <button id="pos-mobile-bar" className="pos-cta" style={{ position: "sticky", bottom: 10, zIndex: 90 }}
-          onClick={() => document.getElementById("pos-cart-panel")?.scrollIntoView({ behavior: "smooth" })}>
-          Ver pedido ({piezas}) · {MXN(total)}</button>
+      {isMobile && !verCarrito && (cart.length > 0 || ultima) && (
+        <button id="pos-mobile-bar" className="pos-cta" style={{ position: "fixed", left: 12, right: 12, width: "auto",
+          bottom: "calc(12px + env(safe-area-inset-bottom))", zIndex: 440 }} onClick={() => setVerCarrito(true)}>
+          {cart.length ? `Ver pedido y ${mesero ? "enviar" : "cobrar"} (${piezas}) · ${MXN(total)}` : `Turno #${ultima.turno} enviado`}</button>
       )}
+      {isMobile && <div style={{ height: 84 }} />}
 
       {opciones && <Opciones item={opciones} onAdd={agregar} onClose={() => setOpciones(null)} G={G} />}
       {combo && <Combo pkg={combo} onAdd={agregar} onClose={() => setCombo(null)} G={G} />}
       {verWA && <PedidoWhatsApp G={G} productos={productos} onClose={() => setVerWA(false)} />}
-      {verChecador && <Checador G={G} onClose={() => setVerChecador(false)} />}
     </div>
   );
 }

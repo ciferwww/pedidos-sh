@@ -4,6 +4,7 @@ import {
 } from "firebase/firestore";
 import { useTenant, useTenantConfig } from "./TenantContext";
 import { EXTRAS_MENU_ITEMS } from "./pedidos";
+import { comprimirImagen } from "./imagenes";
 
 // ── Esquema de un paquete en /tenants/{tenantId}/paquetes:
 // {
@@ -278,7 +279,7 @@ export default function GestorMenu() {
       </div>
 
       {/* Tabs: Productos / Paquetes */}
-      <div style={{ display: "flex", gap: 4, marginBottom: 16, background: "#f5f1ea",
+      <div style={{ display: "flex", gap: 4, marginBottom: 16, background: G.warmGray,
         borderRadius: 10, padding: 4, width: "fit-content", border: `1px solid ${G.divider}` }}>
         {[
           { key: "productos", label: "Productos" },
@@ -310,7 +311,7 @@ export default function GestorMenu() {
         {!loading && faltantesExtras.length > 0 && (
           <div style={{
             display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10,
-            background: "#fffdf3", border: `1px solid ${G.gold}88`, borderRadius: 12, padding: "10px 14px", marginBottom: 14,
+            background: G.offWhite, border: `1px solid ${G.gold}88`, borderRadius: 12, padding: "10px 14px", marginBottom: 14,
           }}>
             <span style={{ fontSize: 12.5, color: G.dark }}>
               Faltan <strong>{faltantesExtras.length}</strong> complementos de $10 por guardar en Firestore (ya están activos en el menú).
@@ -340,7 +341,7 @@ export default function GestorMenu() {
               <button key={c} className="gm-cat-btn" onClick={() => setCatFiltro(c)} style={{
                 padding: "7px 14px", borderRadius: 20, cursor: "pointer", whiteSpace: "nowrap",
                 border: `1.5px solid ${catFiltro === c ? G.gold : G.divider}`,
-                background: catFiltro === c ? G.gold : "#fff",
+                background: catFiltro === c ? G.gold : G.cardBg,
                 color: catFiltro === c ? G.dark : G.textSub,
                 fontWeight: 700, fontSize: 12, transition: "all .15s",
               }}>{c}</button>
@@ -390,7 +391,7 @@ export default function GestorMenu() {
 
       {/* ── VISTA PAQUETES ── */}
       {vistaTab === "paquetes" && (<>
-        <div style={{ background: "#fff8ee", borderRadius: 10, padding: "10px 14px",
+        <div style={{ background: G.offWhite, borderRadius: 10, padding: "10px 14px",
           border: `1px solid ${G.divider}`, marginBottom: 16 }}>
           <p style={{ color: G.textSub, fontSize: 12, margin: 0 }}>
             Los paquetes combinan varios platillos a un precio especial. Aparecen en la pestaña
@@ -450,7 +451,7 @@ export default function GestorMenu() {
                 )}
                 <div style={{ display: "flex", gap: 6, marginTop: 12 }}>
                   <button onClick={() => toggleDisponiblePkg(pkg)} title={pkg.disponible===false?"Mostrar":"Ocultar"} style={{
-                    border: `1.5px solid ${G.divider}`, background: "#fff", borderRadius: 8,
+                    border: `1.5px solid ${G.divider}`, background: G.cardBg, borderRadius: 8,
                     cursor: "pointer", padding: "5px 8px", fontSize: 13,
                   }}>{pkg.disponible === false ? "Mostrar" : "Ocultar"}</button>
                   <button onClick={() => setEditingPkg(pkg)} style={{
@@ -528,7 +529,7 @@ function ProductCard({ producto, G, onEdit, onDelete, onToggleDisponible }) {
           <p style={{ color: G.dark, fontWeight: 900, fontSize: 17, margin: 0, fontFamily: "Georgia,serif" }}>${p.price}</p>
           <div style={{ display: "flex", gap: 6 }}>
             <button onClick={onToggleDisponible} title={p.disponible === false ? "Mostrar en menú" : "Ocultar del menú"} style={{
-              border: `1.5px solid ${G.divider}`, background: "#fff", borderRadius: 8, cursor: "pointer",
+              border: `1.5px solid ${G.divider}`, background: G.cardBg, borderRadius: 8, cursor: "pointer",
               padding: "5px 8px", fontSize: 13,
             }}>{p.disponible === false ? "Mostrar" : "Ocultar"}</button>
             <button onClick={onEdit} style={{
@@ -607,11 +608,22 @@ function ProductEditor({ producto, categoriasSugeridas, G, onClose, onSave }) {
                   : <span style={{ fontSize: 12, color: G.textSub }}>Sin foto</span>}
               </div>
               <div style={{ flex: 1 }}>
+                <label style={{ ...smallBtnStyle(G), display: "inline-block", background: G.gold, color: G.dark, marginBottom: 8 }}>
+                  Subir foto desde este equipo
+                  <input id="gm-file-imagen" type="file" accept="image/*" style={{ display: "none" }}
+                    onChange={async e => {
+                      const file = e.target.files[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      try { set("imagen", await comprimirImagen(file)); setImgError(false); }
+                      catch (err) { alert(err.message); }
+                    }} />
+                </label>
                 <input
                   id="gm-field-imagen"
-                  value={form.imagen || ""}
+                  value={form.imagen?.startsWith("data:") ? "" : form.imagen || ""}
                   onChange={e => { set("imagen", e.target.value); setImgError(false); }}
-                  placeholder="https://i.imgur.com/xxxxx.jpg"
+                  placeholder={form.imagen?.startsWith("data:") ? "Foto subida" : "O pega un link: https://…"}
                   style={inputStyle(G)}
                 />
                 {imgError && form.imagen && (
@@ -620,8 +632,7 @@ function ProductEditor({ producto, categoriasSugeridas, G, onClose, onSave }) {
                   </p>
                 )}
                 <p style={{ color: G.textSub, fontSize: 11, margin: "5px 0 0", lineHeight: 1.4 }}>
-                  Sube tu foto a <strong>imgur.com</strong> o <strong>postimages.org</strong> (gratis, sin cuenta)
-                  y pega aquí el link directo a la imagen. Déjalo vacío si no tienes foto.
+                  La foto se reduce sola antes de guardarse. Presiona Guardar producto para conservarla.
                 </p>
                 {form.imagen && (
                   <button onClick={() => { set("imagen", ""); setImgError(false); }} style={{ ...smallBtnStyle(G), color: "#c0392b", borderColor: "#e74c3c55", marginTop: 6 }}>
@@ -702,7 +713,7 @@ function ProductEditor({ producto, categoriasSugeridas, G, onClose, onSave }) {
           </div>
 
           {/* Opciones de personalización */}
-          <div style={{ background: "#fff8ee", borderRadius: 10, padding: "12px 14px", border: `1px solid ${G.divider}` }}>
+          <div style={{ background: G.offWhite, borderRadius: 10, padding: "12px 14px", border: `1px solid ${G.divider}` }}>
             <FieldLabel G={G}>Opciones de personalización</FieldLabel>
             <CheckRow G={G} label="Pide proteína (sushi)" checked={form.hasProtein} onChange={v => set("hasProtein", v)} />
             <CheckRow G={G} label="Pide carne (hamburguesa)" checked={form.hasBurgerProtein} onChange={v => set("hasBurgerProtein", v)} />
@@ -715,7 +726,7 @@ function ProductEditor({ producto, categoriasSugeridas, G, onClose, onSave }) {
                   <button key={val} onClick={() => set("sauceOptions", val)} style={{
                     flex: 1, padding: "6px 8px", borderRadius: 8, cursor: "pointer", fontSize: 11, fontWeight: 700,
                     border: `1.5px solid ${form.sauceOptions === val ? G.gold : G.divider}`,
-                    background: form.sauceOptions === val ? G.gold : "#fff",
+                    background: form.sauceOptions === val ? G.gold : G.cardBg,
                     color: form.sauceOptions === val ? G.dark : G.textSub,
                   }}>{label}</button>
                 ))}
@@ -758,7 +769,7 @@ function CheckRow({ label, checked, onChange, G }) {
 const inputStyle = (G) => ({
   width: "100%", boxSizing: "border-box", padding: "9px 12px", borderRadius: 8,
   border: `1.5px solid ${G.divider}`, fontSize: 13, fontFamily: "inherit",
-  background: "#fff", color: G.dark, outline: "none",
+  background: G.cardBg, color: G.dark, outline: "none",
 });
 
 const smallBtnStyle = (G) => ({
