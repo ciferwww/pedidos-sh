@@ -48,6 +48,16 @@ const PLANES = [
 
 const PLAN_MAP = Object.fromEntries(PLANES.map(p => [p.id, p]));
 
+// ── Helpers ──────────────────────────────────────────────────────────
+const slugify  = (s) => s.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
+const daysLeft = (diaCorte) => {
+  if (!diaCorte) return null;
+  const now   = new Date();
+  const corte = new Date(now.getFullYear(), now.getMonth(), diaCorte);
+  if (corte < now) corte.setMonth(corte.getMonth() + 1);
+  return Math.ceil((corte - now) / 86_400_000);
+};
+
 // ─────────────────────────────────────────────────────────────────────
 // 1. LOGIN SCREEN (autenticación únicamente en el servidor)
 // ─────────────────────────────────────────────────────────────────────
