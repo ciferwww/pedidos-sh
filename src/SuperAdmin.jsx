@@ -1,17 +1,16 @@
 /**
  * SuperAdmin.jsx
- * Panel exclusivo del dueño de la plataforma SaaS.
- * Acceso: monta este componente en index.js cuando pathname === "/superadmin"
- * o cuando exista el parámetro ?superadmin en la URL.
+ * Panel privado del dueño de la plataforma SaaS.
+ * Acceso únicamente mediante ruta privada de entorno y autenticación en /api/superadmin.
  *
  * Firestore path que gestiona: /tenants/{tenantId}  (colección RAÍZ)
  * No usa TenantProvider — se conecta directamente a Firebase.
  */
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import {
   collection, onSnapshot, doc, updateDoc, setDoc,
-  serverTimestamp, query, orderBy, getDocs,
+  serverTimestamp, query, orderBy,
 } from "firebase/firestore";
 import { db } from "./TenantContext";
 
@@ -49,79 +48,217 @@ const PLANES = [
 
 const PLAN_MAP = Object.fromEntries(PLANES.map(p => [p.id, p]));
 
-// ── Contraseña del super-admin ───────────────────────────────────────
-// Configura REACT_APP_SUPERADMIN_PASSWORD en tu .env.local
-const SA_PASSWORD = process.env.REACT_APP_SUPERADMIN_PASSWORD || "Sa@Shekinah2025!";
-
-// ── Helpers ──────────────────────────────────────────────────────────
-const slugify  = (s) => s.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
-const daysLeft = (diaCorte) => {
-  if (!diaCorte) return null;
-  const now   = new Date();
-  const corte = new Date(now.getFullYear(), now.getMonth(), diaCorte);
-  if (corte < now) corte.setMonth(corte.getMonth() + 1);
-  return Math.ceil((corte - now) / 86_400_000);
-};
-
 // ─────────────────────────────────────────────────────────────────────
-// 1. LOGIN SCREEN
+// 1. LOGIN SCREEN (autenticación únicamente en el servidor)
 // ─────────────────────────────────────────────────────────────────────
 function SALogin({ onLogin }) {
-  const [pw, setPw]   = useState("");
-  const [err, setErr] = useState(false);
+  const [pw, setPw]         = useState("");
+  const [showPw, setShowPw] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr]       = useState("");
 
-  const tryLogin = () => {
-    if (pw === SA_PASSWORD) onLogin();
-    else { setErr(true); setPw(""); }
+  const tryLogin = async (e) => {
+    e?.preventDefault();
+    if (!pw || loading) return;
+    setLoading(true);
+    setErr("");
+    try {
+      const res = await fetch("/api/superadmin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ action: "login", password: pw }),
+      });
+      const text = await res.text();
+      let data = {};
+      try { data = text ? JSON.parse(text) : {}; } catch {
+        setErr("Servicio de autenticación no disponible aquí.");
+        setLoading(false);
+        return;
+      }
+      if (!res.ok) {
+        setErr(data.error || "Contraseña incorrecta.");
+        setPw("");
+      } else {
+        setPw("");
+        onLogin(Boolean(data.canChangePassword));
+      }
+    } catch {
+      setErr("No se pudo conectar con el servidor.");
+    }
+    setLoading(false);
   };
 
   return (
     <div style={{ minHeight:"100vh", background:S.bg,
       display:"flex", alignItems:"center", justifyContent:"center",
-      fontFamily:"'Segoe UI', system-ui, sans-serif" }}>
-      <div style={{ background:S.surface, borderRadius:14, padding:"36px 32px",
+      fontFamily:"'Segoe UI', system-ui, sans-serif", padding:16 }}>
+      <form onSubmit={tryLogin} style={{ background:S.surface, borderRadius:14, padding:"36px 32px",
         width:"100%", maxWidth:360, border:`1px solid ${S.border}` }}>
 
         <div style={{ textAlign:"center", marginBottom:28 }}>
           <p style={{ color:S.text, fontSize:20, fontWeight:800, margin:0 }}>
-            SaaS Control Center
+            Acceso Privado
           </p>
           <p style={{ color:S.textSub, fontSize:12, margin:"4px 0 0" }}>
-            Acceso restringido — Solo administrador
+            Panel restringido — Solo administrador
           </p>
         </div>
 
-        <input
-          type="password"
-          value={pw}
-          onChange={e => { setPw(e.target.value); setErr(false); }}
-          onKeyDown={e => e.key === "Enter" && tryLogin()}
-          placeholder="Contraseña maestra"
-          style={{ width:"100%", padding:"11px 14px", borderRadius:8,
-            border:`1.5px solid ${err ? S.red : S.border}`,
-            background:S.surface2, color:S.text, fontSize:14,
-            boxSizing:"border-box", fontFamily:"inherit", outline:"none",
-            marginBottom:8 }}
-          autoFocus
-        />
+        <div style={{ position:"relative", marginBottom:10 }}>
+          <input
+            type={showPw ? "text" : "password"}
+            value={pw}
+            autoComplete="current-password"
+            onChange={e => { setPw(e.target.value); setErr(""); }}
+            placeholder="Contraseña"
+            style={{ width:"100%", padding:"11px 68px 11px 14px", borderRadius:8,
+              border:`1.5px solid ${err ? S.red : S.border}`,
+              background:S.surface2, color:S.text, fontSize:14,
+              boxSizing:"border-box", fontFamily:"inherit", outline:"none" }}
+            autoFocus
+          />
+          <button
+            type="button"
+            onClick={() => setShowPw(v => !v)}
+            style={{
+              position:"absolute", right:10, top:"50%", transform:"translateY(-50%)",
+              background:"none", border:"none", color:S.textSub, fontSize:11,
+              fontWeight:700, cursor:"pointer", padding:"4px 6px",
+            }}>
+            {showPw ? "Ocultar" : "Mostrar"}
+          </button>
+        </div>
         {err && (
-          <p style={{ color:S.red, fontSize:12, margin:"0 0 8px" }}>
-            Contraseña incorrecta.
+          <p role="alert" style={{ color:S.red, fontSize:12, margin:"0 0 10px" }}>
+            {err}
           </p>
         )}
 
-        <button onClick={tryLogin} style={{ width:"100%", padding:"11px",
-          borderRadius:8, border:"none", background:S.accent, color:"#fff",
-          fontWeight:800, fontSize:14, cursor:"pointer" }}>
-          Entrar →
+        <button type="submit" disabled={loading || !pw} style={{ width:"100%", padding:"11px",
+          borderRadius:8, border:"none", background: loading || !pw ? S.border : S.accent, color:"#fff",
+          fontWeight:800, fontSize:14, cursor: loading || !pw ? "not-allowed" : "pointer" }}>
+          {loading ? "Verificando…" : "Entrar →"}
         </button>
+      </form>
+    </div>
+  );
+}
 
-        <p style={{ color:S.textSub, fontSize:11, textAlign:"center",
-          marginTop:18, lineHeight:1.5 }}>
-          Configura <code style={{ color:S.accent }}>REACT_APP_SUPERADMIN_PASSWORD</code>
-          {" "}en tu <code style={{ color:S.accent }}>.env.local</code>
-        </p>
-      </div>
+// ─────────────────────────────────────────────────────────────────────
+// 1B. CAMBIO DE CONTRASEÑA
+// ─────────────────────────────────────────────────────────────────────
+function ChangePasswordModal({ onClose }) {
+  const [currentPassword, setCurrent] = useState("");
+  const [newPassword, setNewPw]        = useState("");
+  const [confirmPw, setConfirm]        = useState("");
+  const [showAll, setShowAll]          = useState(false);
+  const [saving, setSaving]            = useState(false);
+  const [error, setError]              = useState("");
+  const [ok, setOk]                    = useState(false);
+
+  const inputStyle = {
+    width:"100%", padding:"10px 12px", borderRadius:8,
+    border:`1px solid ${S.border}`, background:S.surface2,
+    color:S.text, fontSize:14, boxSizing:"border-box",
+    fontFamily:"inherit", outline:"none",
+  };
+
+  const guardar = async (e) => {
+    e?.preventDefault();
+    if (!currentPassword || !newPassword || !confirmPw) {
+      setError("Completa todos los campos."); return;
+    }
+    if (newPassword.length < 8) {
+      setError("La nueva contraseña debe tener al menos 8 caracteres."); return;
+    }
+    if (newPassword !== confirmPw) {
+      setError("La confirmación no coincide con la nueva contraseña."); return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      const res = await fetch("/api/superadmin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          action: "change_password",
+          currentPassword,
+          newPassword,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || "No se pudo cambiar la contraseña.");
+      } else {
+        setOk(true);
+        setCurrent(""); setNewPw(""); setConfirm("");
+        setTimeout(() => onClose(), 1200);
+      }
+    } catch {
+      setError("Error de conexión con el servidor.");
+    }
+    setSaving(false);
+  };
+
+  return (
+    <div style={{ position:"fixed", inset:0, background:"rgba(0,0,0,.75)",
+      zIndex:1000, display:"flex", alignItems:"center", justifyContent:"center",
+      padding:16 }} onClick={onClose}>
+      <form onSubmit={guardar} onClick={e => e.stopPropagation()} style={{
+        background:S.surface, borderRadius:14, padding:"26px 24px",
+        width:"100%", maxWidth:400, border:`1px solid ${S.border}` }}>
+        <div style={{ display:"flex", alignItems:"center", marginBottom:18 }}>
+          <p style={{ color:S.text, fontWeight:800, fontSize:16, margin:0 }}>
+            Cambiar contraseña
+          </p>
+          <button type="button" onClick={onClose} style={{ marginLeft:"auto", background:"none",
+            border:"none", color:S.textSub, fontSize:18, cursor:"pointer" }}>✕</button>
+        </div>
+
+        <div style={{ display:"flex", flexDirection:"column", gap:12 }}>
+          <div>
+            <p style={{ color:S.textSub, fontSize:11, fontWeight:700, margin:"0 0 5px" }}>CONTRASEÑA ACTUAL</p>
+            <input type={showAll ? "text" : "password"} autoComplete="current-password"
+              style={inputStyle} value={currentPassword} onChange={e => setCurrent(e.target.value)} />
+          </div>
+          <div>
+            <p style={{ color:S.textSub, fontSize:11, fontWeight:700, margin:"0 0 5px" }}>NUEVA CONTRASEÑA (mín. 8 caracteres)</p>
+            <input type={showAll ? "text" : "password"} autoComplete="new-password"
+              style={inputStyle} value={newPassword} onChange={e => setNewPw(e.target.value)} />
+          </div>
+          <div>
+            <p style={{ color:S.textSub, fontSize:11, fontWeight:700, margin:"0 0 5px" }}>CONFIRMAR NUEVA CONTRASEÑA</p>
+            <input type={showAll ? "text" : "password"} autoComplete="new-password"
+              style={inputStyle} value={confirmPw} onChange={e => setConfirm(e.target.value)} />
+          </div>
+
+          <label style={{ display:"flex", alignItems:"center", gap:8, fontSize:12, color:S.textSub, cursor:"pointer" }}>
+            <input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} />
+            Mostrar contraseñas mientras escribo
+          </label>
+
+          {error && (
+            <p role="alert" style={{ color:S.red, fontSize:12, margin:0,
+              background:S.redBg, padding:"8px 12px", borderRadius:6 }}>{error}</p>
+          )}
+          {ok && (
+            <p role="status" style={{ color:S.green, fontSize:12, margin:0,
+              background:S.greenBg, padding:"8px 12px", borderRadius:6 }}>
+              Contraseña actualizada correctamente.
+            </p>
+          )}
+
+          <button type="submit" disabled={saving || ok} style={{
+            width:"100%", padding:"11px", borderRadius:8, border:"none",
+            background: saving || ok ? S.border : S.accent, color:"#fff",
+            fontWeight:800, fontSize:14, cursor: saving || ok ? "not-allowed" : "pointer",
+          }}>
+            {saving ? "Guardando…" : "Actualizar contraseña"}
+          </button>
+        </div>
+      </form>
     </div>
   );
 }
@@ -660,6 +797,7 @@ function SADashboard({ onLogout }) {
   const [tenants,  setTenants]  = useState([]);
   const [loading,  setLoading]  = useState(true);
   const [showNew,  setShowNew]  = useState(false);
+  const [showPwModal, setShowPwModal] = useState(false);
   const [lastCreated, setLastCreated] = useState(null);
 
   // Listener en tiempo real a /tenants
@@ -690,12 +828,18 @@ function SADashboard({ onLogout }) {
           {tenants.length} restaurante{tenants.length !== 1 ? "s" : ""} registrados
         </p>
 
-        <div style={{ marginLeft:"auto", display:"flex", gap:8 }}>
+        <div style={{ marginLeft:"auto", display:"flex", gap:8, flexWrap:"wrap" }}>
           <button onClick={() => setShowNew(true)} style={{
             background:S.accentBg, border:`1px solid ${S.accent}`,
             borderRadius:8, color:S.accent, padding:"7px 16px",
             fontSize:13, fontWeight:800, cursor:"pointer" }}>
             + Nuevo restaurante
+          </button>
+          <button onClick={() => setShowPwModal(true)} style={{
+            background:S.surface2, border:`1px solid ${S.border}`,
+            borderRadius:8, color:S.text, padding:"7px 12px",
+            fontSize:12, fontWeight:700, cursor:"pointer" }}>
+            Cambiar contraseña
           </button>
           <button onClick={onLogout} style={{
             background:"none", border:`1px solid ${S.border}`,
@@ -756,6 +900,9 @@ function SADashboard({ onLogout }) {
           onCreated={(id) => { setLastCreated(id); setShowNew(false); }}
         />
       )}
+      {showPwModal && (
+        <ChangePasswordModal onClose={() => setShowPwModal(false)} />
+      )}
     </div>
   );
 }
@@ -764,7 +911,38 @@ function SADashboard({ onLogout }) {
 // 8. ROOT EXPORT
 // ─────────────────────────────────────────────────────────────────────
 export default function SuperAdmin() {
-  const [logged, setLogged] = useState(false);
-  if (!logged) return <SALogin onLogin={() => setLogged(true)} />;
-  return <SADashboard onLogout={() => setLogged(false)} />;
+  const [status, setStatus] = useState("checking"); // "checking" | "login" | "ready"
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/superadmin", { credentials: "same-origin" })
+      .then(r => r.json())
+      .then(d => { if (alive) setStatus(d?.authenticated ? "ready" : "login"); })
+      .catch(() => { if (alive) setStatus("login"); });
+    return () => { alive = false; };
+  }, []);
+
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/superadmin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ action: "logout" }),
+      });
+    } catch {}
+    setStatus("login");
+  };
+
+  if (status === "checking") {
+    return (
+      <div style={{ minHeight:"100vh", background:S.bg, display:"flex",
+        alignItems:"center", justifyContent:"center", color:S.textSub,
+        fontFamily:"'Segoe UI', system-ui, sans-serif", fontSize:13 }}>
+        Verificando acceso…
+      </div>
+    );
+  }
+  if (status === "login") return <SALogin onLogin={() => setStatus("ready")} />;
+  return <SADashboard onLogout={handleLogout} />;
 }
