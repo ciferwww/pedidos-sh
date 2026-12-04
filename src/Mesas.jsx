@@ -6,13 +6,14 @@ import { FONT_DISPLAY, FONT_BODY } from "./Landing";
 import { MXN, totalDe, redondear } from "./pedidos";
 import { OrderCard } from "./Admin";
 import POS from "./POS";
+import { sonar } from "./sonidos";
 
 // Mesas: pedir, seguir el estado y dar la cuenta.
 // Una cuenta está abierta mientras sus pedidos tengan pagado === false.
 const PAGOS = [["efectivo","Efectivo"],["terminal","Terminal"],["transferencia","Transferencia"]];
 const mesaDe = (p) => String(p.mesa || "").trim();
 
-export default function Mesas({ pedidos, onCambiarEstado, puedeCobrar, puedeConfigurar, empleado, G }) {
+export default function Mesas({ pedidos, onCambiarEstado, onCancelar, puedeCobrar, puedeConfigurar, empleado, G }) {
   const { db, configDocRef, colRef, tenantId } = useTenant();
   const [total, setTotal] = useState(12);
   const [mesa, setMesa] = useState(null);
@@ -70,7 +71,7 @@ export default function Mesas({ pedidos, onCambiarEstado, puedeCobrar, puedeConf
         </div>
         {!lista.length && <p style={{ color: G.textSub }}>La mesa no tiene pedidos abiertos.</p>}
         <div style={{ display: "grid", gap: 12, alignItems: "start", gridTemplateColumns: "repeat(auto-fill,minmax(min(360px,100%),1fr))" }}>
-          {lista.map(p => <OrderCard key={p.id} pedido={p} onChangeEstado={onCambiarEstado} G={G} abierto />)}
+          {lista.map(p => <OrderCard key={p.id} pedido={p} onChangeEstado={onCambiarEstado} onCancelar={p.pagado === false ? onCancelar : undefined} G={G} abierto />)}
         </div>
         {cuenta && <Cuenta mesa={mesa} pedidos={porCobrar} suma={suma} G={G} puedeCobrar={puedeCobrar}
           onClose={() => setCuenta(false)}
@@ -79,6 +80,7 @@ export default function Mesas({ pedidos, onCambiarEstado, puedeCobrar, puedeConf
             porCobrar.forEach(p => lote.update(doc(colRef("pedidos"), p.id),
               { pagado: true, pago, cobradoEn: serverTimestamp(), cobradoPor: empleado.nombre }));
             await lote.commit();
+            sonar("cobro");
             setCuenta(false); setMesa(null); setAviso(`Mesa ${mesa} cobrada: ${MXN(suma)}`);
           }} />}
       </div>

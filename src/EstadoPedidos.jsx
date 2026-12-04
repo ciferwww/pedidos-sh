@@ -4,7 +4,7 @@ import { MXN, totalDe, fechaDe, inicioDe } from "./pedidos";
 // Vista del cajero: cómo va cada pedido y lo cobrado hoy.
 const COLUMNAS = [["nuevo","Nuevos","#e74c3c"],["en_proceso","En preparación","#f39c12"],["listo","Listos","#27ae60"]];
 
-export default function EstadoPedidos({ pedidos, onCambiarEstado, G }) {
+export default function EstadoPedidos({ pedidos, onCambiarEstado, onCancelar, G }) {
   const hoy = inicioDe("dia");
   const corte = {};
   pedidos.forEach(p => {
@@ -39,6 +39,10 @@ export default function EstadoPedidos({ pedidos, onCambiarEstado, G }) {
                   </div>
                   <p style={{ margin: "3px 0 0", fontSize: 12, color: G.textSub }}>
                     #{p.turno} · {(p.articulos || []).map(a => `${a.cantidad || 1}× ${a.nombre}`).join(", ")}</p>
+                  {onCancelar && (
+                    <button onClick={() => onCancelar(p)} style={{ marginTop: 6, background: "none", border: "none", padding: 0,
+                      color: "#a93226", fontSize: 12, textDecoration: "underline", cursor: "pointer" }}>Cancelar pedido</button>
+                  )}
                   {estado === "listo" && (
                     <button onClick={() => onCambiarEstado(p.id, "entregado")} style={{ marginTop: 8, width: "100%", padding: 9,
                       border: "none", borderRadius: 9, background: color, color: "#fff", fontWeight: 700, cursor: "pointer" }}>

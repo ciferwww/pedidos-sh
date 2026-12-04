@@ -133,7 +133,7 @@ export default function GestorMenu() {
 
   const toggleDisponiblePkg = async (pkg) => {
     try {
-      await updateDoc(doc(colRef("paquetes"), pkg.id), { disponible: !pkg.disponible });
+      await updateDoc(doc(colRef("paquetes"), pkg.id), { disponible: pkg.disponible === false });
     } catch (e) { console.error(e); }
   };
 
@@ -237,7 +237,7 @@ export default function GestorMenu() {
 
   const toggleDisponible = async (producto) => {
     try {
-      await updateDoc(doc(colRef("productos"), producto.id), { disponible: !producto.disponible });
+      await updateDoc(doc(colRef("productos"), producto.id), { disponible: producto.disponible === false });
     } catch (e) {
       console.error(e);
     }
@@ -549,7 +549,8 @@ function ProductCard({ producto, G, onEdit, onDelete, onToggleDisponible }) {
 
 // ── ProductEditor (modal crear/editar) ────────────────────────────────
 function ProductEditor({ producto, categoriasSugeridas, G, onClose, onSave }) {
-  const [form, setForm] = useState({ ...EMPTY_PRODUCT, ...producto });
+  const [form, setForm] = useState({ ...EMPTY_PRODUCT, ...producto, disponible: producto.disponible !== false,
+    desc: producto.desc || "", name: producto.name || "", categoria: producto.categoria || "" });
   const [saving, setSaving] = useState(false);
   const [imgError, setImgError] = useState(false);
 

@@ -1,3 +1,5 @@
+import { borradores } from "./borradores";
+import { sonar } from "./sonidos";
 import { useState, useEffect, useRef } from "react";
 import { onSnapshot, addDoc, getDoc, serverTimestamp } from "firebase/firestore";
 import { useTenant, useTenantConfig } from "./TenantContext";
@@ -296,7 +298,9 @@ export default function POS({ onPedidoCreado, G, mesero, mesaFija }) {
   const [cargando, setCargando] = useState(true);
   const [cat, setCat] = useState("");
   const [busqueda, setBusqueda] = useState("");
-  const [cart, setCart] = useState([]);
+  const claveBorrador = mesaFija ? `mesa-${mesaFija}` : "caja";
+  const [cart, setCart] = useState(() => borradores.get(claveBorrador) || []);
+  useEffect(() => { borradores.set(claveBorrador, cart); }, [cart, claveBorrador]);
   const [mesa, setMesa] = useState(mesaFija || "");
   const [verCarrito, setVerCarrito] = useState(false);
   const [pago, setPago] = useState("efectivo");
@@ -401,11 +405,14 @@ export default function POS({ onPedidoCreado, G, mesero, mesaFija }) {
       });
       setUltima({ turno, total, mesa: m,
         cambio: !mesero && pago === "efectivo" && pagaCon >= total ? redondear(pagaCon - total) : 0 });
+      sonar(mesero ? "confirmado" : "cobro");
+      borradores.delete(claveBorrador);
       setCart([]); setMesa(mesaFija || ""); setDesc(null); setRecibido(""); setPago("efectivo");
       onPedidoCreado?.();
     } catch (e) {
       console.error(e);
       setError("No se registró el pedido. Revisa la conexión e intenta de nuevo.");
+      sonar("error");
     }
     enviando.current = false;
     setSending(false);

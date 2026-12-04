@@ -19,6 +19,11 @@ import EstadoPedidos from "./EstadoPedidos";
 import Inventario from "./Inventario";
 import Imagenes from "./Imagenes";
 import Marca from "./Marca";
+import { sonar, desbloquear } from "./sonidos";
+import BotonSonido from "./BotonSonido";
+import { cancelarPedido } from "./cancelar";
+import { limpiarBorradores } from "./borradores";
+import { nombreCompleto } from "./accesos";
 
 // ─── Re-exportamos Admin envuelto en TenantProvider ──────────────────
 export default function AdminRoot() {
@@ -106,7 +111,7 @@ const chipOpt = {
 };
 
 // ── OrderCard ────────────────────────────────────────────────────────
-export function OrderCard({ pedido, onChangeEstado, G, abierto = false }) {
+export function OrderCard({ pedido, onChangeEstado, onCancelar, G, abierto = false }) {
   const [open,setOpen]=useState(abierto);
   const est=ESTADOS[pedido.estado]||ESTADOS.nuevo;
   const fecha=pedido.creadoEn?.toDate
@@ -288,6 +293,11 @@ export function OrderCard({ pedido, onChangeEstado, G, abierto = false }) {
               transition:"transform .18s, filter .18s, box-shadow .18s"}}>
               Marcar como "{ESTADOS[nextEstado].label}" →</button>
           )}
+          {onCancelar && nextEstado && (
+            <button onClick={()=>onCancelar(pedido)} style={{width:"100%",marginTop:8,padding:9,borderRadius:11,
+              border:"1.5px solid #c0392b66",background:"transparent",color:"#a93226",fontWeight:700,fontSize:12.5,cursor:"pointer"}}>
+              Cancelar pedido</button>
+          )}
           {!nextEstado&&(
             <div style={{textAlign:"center",padding:"6px 10px",borderRadius:9,background:"#eafaf1",color:"#1a7a40",fontSize:12,fontWeight:800}}>
               Pedido completado y entregado
@@ -353,16 +363,22 @@ function Config({ G }) {
   },[]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save=async()=>{
-    await setDoc(configDocRef("general"),{deliveryCost:Number(deliveryCost)},{merge:true});
+    const costo=Number(deliveryCost);
+    if(deliveryCost===""||!(costo>=0)) return alert("Escribe un costo de envío válido (0 o más).");
+    try{ await setDoc(configDocRef("general"),{deliveryCost:costo},{merge:true}); }
+    catch(e){ console.error(e); return alert("No se pudo guardar. Revisa la conexión."); }
     setSaved(true); setTimeout(()=>setSaved(false),2000);
   };
 
   const saveBrand = async () => {
-    await setDoc(doc(db,"tenants",tenantId),{
+    const numero = whatsapp.replace(/\D/g, "");
+    if (numero && numero.length < 10) return alert("El WhatsApp necesita al menos 10 dígitos.");
+    try { await setDoc(doc(db,"tenants",tenantId),{
       nombre: nombre.trim(), slogan: slogan.trim(),
-      whatsapp: whatsapp.trim(), logoUrl: logoUrl.trim() || null,
+      whatsapp: numero, logoUrl: logoUrl.trim() || null,
       branding: { gold: colorGold, goldLight: colorGoldLight, dark: colorDark },
-    },{merge:true});
+    },{merge:true}); }
+    catch (e) { console.error(e); return alert("No se pudo guardar. Revisa la conexión."); }
     setSavedBrand(true); setTimeout(()=>setSavedBrand(false),2000);
   };
 
@@ -537,6 +553,19 @@ function Dashboard({ empleado, onLogout }) {
     listo:pedidos.filter(p=>p.estado==="listo").length,
     entregado:pedidos.filter(p=>p.estado==="entregado").length,
   };
+  const puedeCobrar = ["jefe","cajero"].includes(empleado.rol);
+  const cancelar = puedeCobrar ? (p) => cancelarPedido(doc(db,"tenants",tenantId,"pedidos",p.id), p, empleado) : undefined;
+
+  // Avisa a quien entrega cuando cocina marca un pedido como listo
+  const listosVistos = useRef(null);
+  useEffect(() => {
+    if (loading) return;
+    const ids = pedidos.filter(p => p.estado === "listo").map(p => p.id);
+    if (listosVistos.current && ids.some(id => !listosVistos.current.has(id))
+      && ["jefe","cajero","mesero"].includes(empleado.rol)) sonar("listo");
+    listosVistos.current = new Set(ids);
+  }, [pedidos, loading]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const pendiente=pedidos.filter(p=>p.estado!=="entregado").reduce((s,p)=>s+totalDe(p),0);
   const hayNuevos = counts.nuevo > 0;
 
@@ -557,7 +586,11 @@ function Dashboard({ empleado, onLogout }) {
         @keyframes beepRing{0%,100%{transform:scale(1)}20%,80%{transform:scale(1.08)}}
         @keyframes admRise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
         .dash-tab{position:relative;}
-        @media (max-width:700px){ .adm-header{position:static !important;} }
+        @media (max-width:700px){
+          .adm-header{position:static !important;}
+          .adm-puesto-titulo,.adm-kpi-head,.adm-user-text{display:none;}
+          .adm-header img{height:44px !important;}
+        }
         .dash-tab:hover{color:${G.goldLight} !important;background:rgba(255,255,255,.07) !important;}
         .dash-logout:hover{background:rgba(231,76,60,.18) !important;border-color:#e74c3c !important;color:#fff !important;}
         .adm-order-card{animation:admRise .35s cubic-bezier(.2,.7,.2,1) both;transition:transform .25s cubic-bezier(.2,.7,.2,1),box-shadow .25s,border-color .25s;}
@@ -595,7 +628,7 @@ function Dashboard({ empleado, onLogout }) {
             <div>
               <span style={{background:puesto.color, color:G.dark, borderRadius:999, padding:"3px 10px", fontSize:11, fontWeight:900}}>
                 {puesto.label}</span>
-              <p style={{margin:"4px 0 0", color:"#d6cbb7", fontSize:12}}>{puesto.titulo}</p>
+              <p className="adm-puesto-titulo" style={{margin:"4px 0 0", color:"#d6cbb7", fontSize:12}}>{puesto.titulo}</p>
             </div>
           </div>
 
@@ -620,7 +653,7 @@ function Dashboard({ empleado, onLogout }) {
           {/* Métricas y usuario */}
           <div style={{marginLeft:"auto",display:"flex",flexWrap:"wrap",justifyContent:"flex-end",alignItems:"center",gap:10}}>
             {empleado.rol==="jefe" && (
-              <div style={{
+              <div className="adm-kpi-head" style={{
                 background:"rgba(123,227,160,.1)", border:"1px solid rgba(123,227,160,.28)",
                 borderRadius:11, padding:"5px 12px", textAlign:"right",
               }}>
@@ -630,16 +663,17 @@ function Dashboard({ empleado, onLogout }) {
               </div>
             )}
             {["jefe","cajero"].includes(empleado.rol) && (
-            <div style={{
+            <div className="adm-kpi-head" style={{
               background:"rgba(226,188,126,.12)", border:`1px solid ${G.gold}55`,
               borderRadius:11, padding:"5px 12px", textAlign:"right",
             }}>
-              <p style={{color:"#e5d3b0",fontSize:9,margin:0,letterSpacing:.9,fontWeight:800}}>PENDIENTE</p>
+              <p style={{color:"#e5d3b0",fontSize:9,margin:0,letterSpacing:.9,fontWeight:800}}>EN CURSO</p>
               <p style={{color:G.goldLight,fontWeight:700,fontSize:20,margin:0,fontFamily:FONT_DISPLAY,lineHeight:1.05}}>
                 ${pendiente.toLocaleString("es-MX")}</p>
             </div>
             )}
 
+            <BotonSonido />
             <button id="btn-checador-header" onClick={()=>setVerChecador(true)} style={{background:G.gold,border:"none",borderRadius:999,
               color:G.dark,padding:"8px 16px",fontSize:12.5,fontWeight:800,cursor:"pointer"}}>Checador</button>
 
@@ -655,7 +689,7 @@ function Dashboard({ empleado, onLogout }) {
               }}>
                 {String(empleado.nombre || "U").trim().charAt(0).toUpperCase()}
               </div>
-              <div style={{lineHeight:1.15}}>
+              <div className="adm-user-text" style={{lineHeight:1.15}}>
                 <p style={{color:"#f5efe4",fontSize:12,margin:0,fontWeight:700}}>{empleado.nombre}</p>
                 <p style={{color:G.goldLight,fontSize:10,margin:0,fontWeight:700,}}>{puesto.label}</p>
               </div>
@@ -710,9 +744,9 @@ function Dashboard({ empleado, onLogout }) {
             background:G.gold,color:G.dark,fontWeight:700,fontSize:16,cursor:"pointer"}}>Abrir checador</button>
         </div>
       )}
-      {tab==="mesas"&&<Mesas pedidos={pedidos} onCambiarEstado={cambiarEstado} G={G} empleado={empleado}
+      {tab==="mesas"&&<Mesas pedidos={pedidos} onCambiarEstado={cambiarEstado} onCancelar={cancelar} G={G} empleado={empleado}
         puedeCobrar={["jefe","cajero"].includes(empleado.rol)} puedeConfigurar={empleado.rol==="jefe"} />}
-      {tab==="estado"&&<EstadoPedidos pedidos={pedidos} onCambiarEstado={cambiarEstado} G={G} />}
+      {tab==="estado"&&<EstadoPedidos pedidos={pedidos} onCambiarEstado={cambiarEstado} onCancelar={cancelar} G={G} />}
       {tab==="cocina"&&<KDS empleado={empleado} embebido />}
       {tab==="inventario"&&<Inventario />}
       {tab==="imagenes"&&<Imagenes />}
@@ -760,7 +794,7 @@ function Dashboard({ empleado, onLogout }) {
               { key:"nuevo", label:"Nuevos por atender", val:counts.nuevo, color:ESTADOS.nuevo.color, sub:"Requieren confirmación" },
               { key:"en_proceso", label:"En cocina", val:counts.en_proceso, color:ESTADOS.en_proceso.color, sub:"Preparándose ahora" },
               { key:"listo", label:"Listos", val:counts.listo, color:ESTADOS.listo.color, sub:"Para entregar o recoger" },
-              { key:"todos", label:"Por cobrar / activo", val:`$${pendiente.toLocaleString("es-MX")}`, color:G.goldBg, sub:`${counts.nuevo + counts.en_proceso + counts.listo} pedidos activos` },
+              { key:"todos", label:"En curso", val:`$${pendiente.toLocaleString("es-MX")}`, color:G.goldBg, sub:`${counts.nuevo + counts.en_proceso + counts.listo} pedidos activos` },
             ].map(k => (
               <button key={k.key} className="adm-kpi-card" onClick={() => { setVistaPedidos("grid"); setFiltro(k.key); }} style={{
                 textAlign:"left",background:G.cardBg,borderRadius:14,padding:"14px 16px",cursor:"pointer",
@@ -850,7 +884,7 @@ function Dashboard({ empleado, onLogout }) {
               ) : (
                 <div className="adm-orders-grid">
                   {filtrados.map(p=>(
-                    <OrderCard key={p.id} pedido={p} onChangeEstado={cambiarEstado} G={G} />
+                    <OrderCard key={p.id} pedido={p} onChangeEstado={cambiarEstado} onCancelar={cancelar} G={G} />
                   ))}
                 </div>
               )}
@@ -887,7 +921,7 @@ function Dashboard({ empleado, onLogout }) {
                     ) : (
                       <div style={{display:"flex",flexDirection:"column",gap:12}}>
                         {itemsCol.map(p => (
-                          <OrderCard key={p.id} pedido={p} onChangeEstado={cambiarEstado} G={G} abierto />
+                          <OrderCard key={p.id} pedido={p} onChangeEstado={cambiarEstado} onCancelar={cancelar} G={G} abierto />
                         ))}
                       </div>
                     )}
@@ -916,13 +950,15 @@ function Admin() {
     document.head.appendChild(l);
   }, []);
 
-  if (!empleado) return <AdminLogin G={G} onLogin={(e) => setEmpleado({
-    ...e, nombre: String(e.nombre || "").trim(), rol: normalizarRol(e.rol),
-  })} />;
+  const salir = () => { limpiarBorradores(); setEmpleado(null); };
+
+  if (!empleado) return <AdminLogin G={G} onLogin={(e) => { desbloquear(); sonar("confirmado"); setEmpleado({
+    ...e, nombre: nombreCompleto(e), rol: normalizarRol(e.rol),
+  }); }} />;
 
   if (empleado.rol === "cocinero")
-    return <KDS empleado={empleado} onLogout={() => setEmpleado(null)} />;
+    return <KDS empleado={empleado} onLogout={salir} />;
 
   // cajero y jefe comparten Dashboard; las pestañas se filtran por rol adentro
-  return <Dashboard empleado={empleado} onLogout={() => setEmpleado(null)} />;
+  return <Dashboard empleado={empleado} onLogout={salir} />;
 }

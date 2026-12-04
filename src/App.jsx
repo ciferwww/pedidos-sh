@@ -7,6 +7,8 @@ import {
   BOMBA_PRICE, EXTRA_SUSHI, EXTRA_PLAT, referenciaWeb, esPlatilloSushi, fusionarExtrasMenu,
 } from "./pedidos";
 import Marca from "./Marca";
+import DatosPago from "./DatosPago";
+import { PAGOS_EN_LINEA, hayCLABE, hayLink, NOMBRE_PAGO } from "./configPagos";
 import Landing, { FONT_DISPLAY, FONT_BODY, FoodImg, useLogo } from "./Landing";
 
 
@@ -638,6 +640,14 @@ function OrderTracker({ orderId, onClose }) {
     );
   }
 
+  if (pedido.estado === "cancelado") return (
+    <div style={{padding:40,textAlign:"center"}}>
+      <p style={{color:"#a93226",fontWeight:900,fontSize:18}}>Tu pedido #{pedido.turno} fue cancelado. Escríbenos por WhatsApp.</p>
+      {onClose && <button onClick={()=>onClose("cancelado")} style={{padding:"12px 24px",borderRadius:12,border:"none",
+        background:G.gold,color:G.dark,fontWeight:900,cursor:"pointer"}}>Volver al menú</button>}
+    </div>
+  );
+
   const est = pedido.estado;
   const stages = [
     {key:"nuevo", label:"Recibido"},
@@ -709,13 +719,18 @@ function SummaryRow({ label, value }) {
   );
 }
 
+const leerGuardado = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } };
+
 // ── OrderModal 
 function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDelivery, suggestions = [], onQuickAdd }) {
   const { configDocRef } = useTenant();
-  const [name,     setName]     = useState("");
-  const [phone,    setPhone]    = useState("");
+  const [name,     setName]     = useState(() => leerGuardado("shkCliente")?.name || "");
+  const [phone,    setPhone]    = useState(() => leerGuardado("shkCliente")?.phone || "");
   const [delivery, setDelivery] = useState(initialDelivery || null);
-  const [address,  setAddress]  = useState("");
+  const [address,  setAddress]  = useState(() => leerGuardado("shkCliente")?.address || "");
+  const [totalEnviado, setTotalEnviado] = useState(0);
+  useEffect(() => { guardar("shkCliente", { name, phone, address }); }, [name, phone, address]);
   const [payment,  setPayment]  = useState(null);
   const [step,     setStep]     = useState(1);
   const [sending,  setSending]  = useState(false);
@@ -736,10 +751,10 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
                    (delivery==="recoger" || address.trim()) && payment;
   const STEPS    = ["Pedido","Datos","Confirmar"];
 
-  const doSend = (mode) => onSend(
+  const doSend = (mode) => { setTotalEnviado(total); onSend(
     { name, phone, delivery, address, payment, deliveryCost, total },
     setSending, mode, setConfirmedTurno
-  );
+  ); };
 
   if (confirmedTurno) {
     const isPagoTarjeta = payment === "tarjeta";
@@ -750,7 +765,8 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
         <div style={{
           background:G.offWhite, borderRadius:20,
           padding:"40px 32px", textAlign:"center",
-          border:`3px solid ${isPagoTarjeta ? "#27ae60" : G.gold}`, maxWidth:320,
+          border:`3px solid ${isPagoTarjeta ? "#27ae60" : G.gold}`, maxWidth:320, width:"calc(100% - 32px)",
+          boxSizing:"border-box", maxHeight:"92dvh", overflowY:"auto",
           animation:"popIn .4s cubic-bezier(.175,.885,.32,1.275)"
         }}>
           <style>{`@keyframes popIn{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:scale(1)}}`}</style>
@@ -760,8 +776,11 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
           <p style={{color:G.textSub,fontSize:13,margin:"0 0 20px"}}>
             {isPagoTarjeta
               ? "Tu pago fue procesado. Tu pedido ya está en cocina."
+              : (payment==="link" || (payment==="transferencia" && hayCLABE()))
+              ? "Paga y manda tu comprobante por WhatsApp. Tu pedido entra a cocina cuando lo confirmemos."
               : "Manda el mensaje en WhatsApp. El cajero registra tu pedido al validar el pago."}
           </p>
+          <DatosPago pago={payment} total={totalEnviado} referencia={confirmedTurno} G={G} />
           {isPagoTarjeta && (
             <div style={{background:G.dark,borderRadius:12,padding:"16px 24px",
               border:`2px solid ${G.gold}`, marginBottom:20}}>
@@ -922,11 +941,12 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
               <Label>Método de pago</Label>
               <div style={{display:"flex",flexDirection:"column",gap:7}}>
                 {[
-                  {val:"tarjeta",     label:"Pago online con tarjeta",   sub:"Tu pedido entra directo a cocina al pagar. Seguro y rápido."},
+                  PAGOS_EN_LINEA.mercadoPago && {val:"tarjeta", label:"Pago online con tarjeta", sub:"Tu pedido entra directo a cocina al pagar. Seguro y rápido."},
+                  hayLink() && {val:"link", label:"Tarjeta en línea", sub:"Pagas en una página segura y mandas tu comprobante."},
                   {val:"efectivo",    label:"Efectivo",                  sub:"Paga al recoger / recibir. El cajero lo registra en el sistema."},
-                  {val:"transferencia",label:"Transferencia",            sub:"Te enviamos datos por WhatsApp. El cajero valida y registra."},
+                  {val:"transferencia",label:"Transferencia",            sub:hayCLABE()?"Te mostramos la CLABE. Manda tu comprobante por WhatsApp.":"Te enviamos datos por WhatsApp. El cajero valida y registra."},
                   {val:"terminal",    label:"Terminal bancaria",          sub:"Débito o crédito al recoger / en puerta. El cajero lo registra."},
-                ].map(o=>(
+                ].filter(Boolean).map(o=>(
                   <button key={o.val} id={`payment-${o.val}`} onClick={()=>setPayment(o.val)} style={{
                     display:"flex",alignItems:"center",gap:12,
                     padding:"11px 14px",borderRadius:10,cursor:"pointer",
@@ -961,10 +981,7 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
               <SummaryRow label="Teléfono" value={phone} />
               <SummaryRow label="Entrega"
                 value={delivery==="recoger"?"Recoger en restaurante":`Domicilio: ${address}`} />
-              <SummaryRow label="Pago"
-                value={payment==="efectivo"?"Efectivo"
-                      :payment==="transferencia"?"Transferencia"
-                      :payment==="terminal"?"Terminal bancaria":"Tarjeta"} />
+              <SummaryRow label="Pago" value={NOMBRE_PAGO[payment]} />
               <Divider />
               <p style={{color:G.textSub,fontWeight:700,fontSize:12,margin:"0 0 6px"}}>
                 ARTÍCULOS ({items.reduce((s,i)=>s+i.qty,0)})</p>
@@ -1021,10 +1038,12 @@ function OrderModal({ items, onClose, onSend, onRemove, disabled, initialDeliver
                   <p style={{color:G.goldBg,fontWeight:800,fontSize:13,margin:"0 0 4px"}}>
                     {payment==="efectivo"?"Pago en efectivo"
                      :payment==="transferencia"?"Pago por transferencia"
-                     :"Terminal bancaria"}
+                     :NOMBRE_PAGO[payment]}
                   </p>
                   <p style={{color:G.textSub,fontSize:12,margin:"0 0 12px"}}>
-                    {payment==="transferencia"
+                    {(payment==="transferencia" && hayCLABE()) || payment==="link"
+                      ? "Envía tu pedido y enseguida verás cómo pagar. Entra a cocina cuando confirmemos tu comprobante."
+                      : payment==="transferencia"
                       ? "Te enviaremos los datos de transferencia por WhatsApp. Manda tu comprobante y el cajero registra tu pedido."
                       : "El cajero validará tu pago y registrará el pedido en el sistema. Envía tu orden por WhatsApp para avisarnos."}
                   </p>
@@ -1082,7 +1101,12 @@ function App() {
     return fromUrl || localStorage.getItem("trackingOrderId");
   });
   const [cat,       setCat]       = useState("Botanas");
-  const [cart,      setCart]      = useState([]);
+  const claveCarrito = `shkCarrito:${tenantId}`;
+  const [cart,      setCart]      = useState(() => {
+    const g = leerGuardado(claveCarrito);
+    return g && Date.now() - g.ts < 3 * 3600 * 1000 ? g.items : [];
+  });
+  useEffect(() => { guardar(claveCarrito, { ts: Date.now(), items: cart }); }, [cart, claveCarrito]);
   const [showModal, setShowModal] = useState(false);
   const [search,    setSearch]    = useState("");
   const [activeTags,setActiveTags]= useState([]);
@@ -1215,8 +1239,7 @@ function App() {
     msg += `Cliente: ${name}\n`;
     msg += `Teléfono: ${phone}\n`;
     msg += delivery==="recoger"?`Entrega: Pasa a recoger\n`:`Entrega: Domicilio — ${address}\n`;
-    msg += payment==="efectivo"?"Pago: Efectivo\n"
-         : payment==="transferencia"?"Pago: Transferencia\n":"Pago: Terminal bancaria\n";
+    msg += `Pago: ${NOMBRE_PAGO[payment]}\n`;
     msg += `\n━━━━━━━━━━━━━━━━━━━━\n`;
     cart.forEach((item,i)=>{
       msg += `\n*${i+1}. ${item.name}*`;

@@ -1,20 +1,28 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Marca from "./Marca";
-import { onSnapshot, query, where, getDocs, addDoc, serverTimestamp, Timestamp } from "firebase/firestore";
+import { onSnapshot, query, where, addDoc, serverTimestamp, Timestamp } from "firebase/firestore";
 import { useTenant } from "./TenantContext";
 import { FONT_DISPLAY, FONT_BODY } from "./Landing";
 import { COMIDA_MIN, TIPOS, estadoActual, minutosEntre } from "./asistencia";
 import { camposPeriodo } from "./pedidos";
+import Credenciales from "./Credenciales";
+import { nombreCompleto } from "./accesos";
+import { normalizarRol } from "./roles";
+import { sonar } from "./sonidos";
+
+// Quién puede autorizar una entrada (nadie la marca por su cuenta)
+const AUTORIZAN = ["jefe", "jefe_cocina"];
 
 const hora = (d) => d.toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit" });
 
-// Checador dentro del punto de venta: PIN, y solo se muestran las marcas válidas.
+// Checador: cada quien se identifica y solo ve las marcas válidas. La entrada la autoriza un jefe.
 export default function Checador({ G, onClose }) {
   const { colRef, tenantId } = useTenant();
   const [registros, setRegistros] = useState([]);
   const [listo, setListo] = useState(false);
-  const [pin, setPin] = useState("");
+  const [autorizando, setAutorizando] = useState(false);
+  const [toques, setToques] = useState(0);
   const [empleado, setEmpleado] = useState(null);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
@@ -38,57 +46,40 @@ export default function Checador({ G, onClose }) {
     );
   }, [tenantId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const buscar = async (codigo) => {
-    setBusy(true);
-    try {
-      const snap = await getDocs(colRef("empleados"));
-      const iguales = snap.docs.filter(d => String(d.data().pin ?? "").trim() === codigo);
-      if (!iguales.length) setError("PIN incorrecto");
-      else if (iguales.length > 1) setError("Hay dos empleados con ese PIN. Pide al jefe que lo cambie.");
-      else {
-        const data = iguales[0].data();
-        setEmpleado({ id: iguales[0].id, ...data, nombre: String(data.nombre || "").trim() });
-      }
-    } catch (e) {
-      console.error(e);
-      setError(`Error con la base de datos: ${e.code || e.message}`);
-    }
-    setPin("");
-    setBusy(false);
-  };
+  const salirDeEmpleado = () => { setEmpleado(null); setAutorizando(false); setError(""); };
+  const elegir = (e) => { setAviso(""); setError(""); setEmpleado({ ...e, nombre: nombreCompleto(e) }); };
 
-  const teclear = (d) => {
-    if (busy || pin.length >= 4) return;
-    setError(""); setAviso("");
-    const nuevo = pin + d;
-    setPin(nuevo);
-    if (nuevo.length === 4) buscar(nuevo);
-  };
+  // Si alguien se identifica y se va, nadie más puede marcar por él
+  useEffect(() => {
+    if (!empleado) return;
+    const t = setTimeout(salirDeEmpleado, 45000);
+    return () => clearTimeout(t);
+  }, [empleado, autorizando, toques]);
 
   useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === "Escape") onClose();
-      else if (!empleado && /^\d$/.test(e.key)) teclear(e.key);
-      else if (!empleado && e.key === "Backspace") setPin(p => p.slice(0, -1));
-    };
+    const onKey = (e) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const marcar = async (tipo) => {
+  const marcar = async (tipo, autorizador) => {
     if (busy) return;
+    if (tipo === "entrada" && !autorizador) { setAutorizando(true); return; }
     if (!navigator.onLine) { setError("Sin conexión. No se registró nada."); return; }
     setBusy(true);
     try {
       await addDoc(colRef("asistencia"), {
         empleadoId: empleado.id, empleadoNombre: empleado.nombre, tipo,
         creadoEn: serverTimestamp(), semanaKey: camposPeriodo().semanaKey, origen: "pos",
+        ...(autorizador ? { autorizadoPor: nombreCompleto(autorizador), autorizadoPorId: autorizador.id } : {}),
       });
+      sonar(tipo === "salida" || tipo === "comida_inicio" ? "salida" : "entrada");
+      setAutorizando(false);
       setAviso(`${empleado.nombre}: ${TIPOS[tipo].toLowerCase()} a las ${hora(new Date())}`);
       setEmpleado(null);
     } catch (e) {
       console.error(e);
-      setError("No se pudo registrar.");
+      setError("No se pudo registrar."); sonar("error");
     }
     setBusy(false);
   };
@@ -112,20 +103,13 @@ export default function Checador({ G, onClose }) {
     <div className="chk" role="dialog" aria-label="Checador">
       <style>{`
         .chk { position:fixed; inset:0; z-index:650; overflow-y:auto; padding:16px; display:flex; font-family:${FONT_BODY}; color:#fff;
-          background:radial-gradient(circle at 20% 10%, ${G.gold}55, transparent 45%), radial-gradient(circle at 85% 90%, ${G.goldBg}88, transparent 50%), rgba(8,7,6,.96);
+          background:radial-gradient(circle at 20% 10%, ${G.gold}55, transparent 45%), radial-gradient(circle at 85% 90%, ${G.goldBg}88, transparent 50%), #0b0a08;
           animation:chkIn .25s ease; }
         .chk button { font-family:inherit; cursor:pointer; }
         .chk-card { width:100%; max-width:390px; margin:auto; text-align:center; }
         .chk-reloj { font-family:${FONT_DISPLAY}; font-size:68px; font-weight:700; line-height:1; margin:10px 0 2px; font-variant-numeric:tabular-nums;
           background:linear-gradient(135deg,${G.gold},${ORO},${G.gold}); -webkit-background-clip:text; background-clip:text; color:transparent; }
         .chk-reloj small { font-size:28px; }
-        .chk-tecla { height:68px; border-radius:50%; width:68px; margin:0 auto; border:1.5px solid ${ORO}66; background:rgba(255,255,255,.06);
-          color:#fff; font-size:25px; font-weight:600; transition:transform .12s, background .2s, box-shadow .2s; }
-        .chk-tecla:hover:not(:disabled) { background:${ORO}33; box-shadow:0 0 22px ${ORO}55; }
-        .chk-tecla:active:not(:disabled) { transform:scale(.9); background:${ORO}; color:#111; }
-        .chk-tecla:disabled { opacity:.4; }
-        .chk-punto { width:16px; height:16px; border-radius:50%; border:2px solid ${ORO}; transition:background .15s, transform .15s; }
-        .chk-punto.on { background:${ORO}; transform:scale(1.25); box-shadow:0 0 12px ${ORO}; }
         .chk-accion { width:100%; padding:19px; border:none; border-radius:16px; font-size:18px; font-weight:700; color:#10100e; transition:transform .2s, filter .2s; }
         .chk-accion:hover:not(:disabled) { transform:translateY(-3px); filter:brightness(1.1); }
         @keyframes chkIn { from{opacity:0} to{opacity:1} }
@@ -148,16 +132,8 @@ export default function Checador({ G, onClose }) {
         {!empleado ? (
           <>
             <p style={{ margin: "0 0 12px", letterSpacing: 2, fontSize: 13, color: ORO }}>
-              {busy ? "VERIFICANDO…" : listo ? "ESCRIBE TU PIN" : "CARGANDO…"}</p>
-            <div style={{ display: "flex", justifyContent: "center", gap: 16, marginBottom: 20 }}>
-              {[0,1,2,3].map(i => <span key={i} className={`chk-punto ${i < pin.length ? "on" : ""}`} />)}
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, maxWidth: 280, margin: "0 auto" }}>
-              {["1","2","3","4","5","6","7","8","9","C","0","⌫"].map(k => (
-                <button key={k} className="chk-tecla" disabled={busy || !listo}
-                  onClick={() => k === "C" ? setPin("") : k === "⌫" ? setPin(p => p.slice(0, -1)) : teclear(k)}>{k}</button>
-              ))}
-            </div>
+              {listo ? "IDENTIFÍCATE" : "CARGANDO…"}</p>
+            {listo && <Credenciales oscuro prefijo="chk" boton="Continuar" onOk={elegir} />}
             {enComida.length > 0 && (
               <div style={{ marginTop: 22, textAlign: "left", background: "rgba(255,255,255,.07)", borderRadius: 16, padding: "12px 16px" }}>
                 <p style={{ margin: "0 0 8px", fontWeight: 700, color: ORO }}>En comida ahora</p>
@@ -179,8 +155,18 @@ export default function Checador({ G, onClose }) {
               </div>
             )}
           </>
-        ) : (
+        ) : autorizando ? (
           <>
+            <p style={{ margin: "0 0 4px", fontFamily: FONT_DISPLAY, fontSize: 28, fontWeight: 700 }}>Autorización de entrada</p>
+            <p style={{ margin: "0 0 16px", color: "#d9d0bf" }}>Un jefe debe confirmar la entrada de {empleado.nombre}.</p>
+            <Credenciales key="aut" oscuro prefijo="aut" boton="Autorizar entrada"
+              validar={(j) => AUTORIZAN.includes(normalizarRol(j.rol)) ? "" : "Solo un jefe puede autorizar."}
+              onOk={(j) => marcar("entrada", j)} />
+            <button onClick={salirDeEmpleado} style={{ background: "none", border: "none", color: "#d9d0bf",
+              padding: 12, textDecoration: "underline" }}>Cancelar</button>
+          </>
+        ) : (
+          <div onPointerDown={() => setToques(n => n + 1)}>
             <div style={{ width: 74, height: 74, borderRadius: "50%", margin: "0 auto 8px", display: "flex", alignItems: "center",
               justifyContent: "center", background: `linear-gradient(135deg,${G.gold},${ORO})`, color: "#111", fontSize: 26, fontWeight: 700 }}>
               {iniciales(empleado.nombre)}</div>
@@ -215,13 +201,14 @@ export default function Checador({ G, onClose }) {
             <div style={{ display: "grid", gap: 10 }}>
               {info.acciones.map(tipo => (
                 <button key={tipo} className="chk-accion" disabled={busy} onClick={() => marcar(tipo)} style={{ background: COLOR[tipo] }}>
-                  {tipo === "comida_inicio" ? `Salir a comer (${COMIDA_MIN} min)` : `Marcar ${TIPOS[tipo].toLowerCase()}`}
+                  {tipo === "comida_inicio" ? `Salir a comer (${COMIDA_MIN} min)`
+                    : tipo === "entrada" ? "Pedir autorización de entrada" : `Marcar ${TIPOS[tipo].toLowerCase()}`}
                 </button>
               ))}
-              <button onClick={() => { setEmpleado(null); setError(""); }} style={{ background: "none", border: "none",
+              <button onClick={salirDeEmpleado} style={{ background: "none", border: "none",
                 color: "#d9d0bf", padding: 10, textDecoration: "underline" }}>Cambiar de empleado</button>
             </div>
-          </>
+          </div>
         )}
       </div>
     </div>, document.body);

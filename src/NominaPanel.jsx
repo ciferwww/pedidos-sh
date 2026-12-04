@@ -1,12 +1,13 @@
 import { useState, useEffect, useMemo } from "react";
 import {
   onSnapshot, doc, setDoc, addDoc, updateDoc, deleteDoc,
-  query, orderBy, where, getDocs, serverTimestamp, Timestamp, getDoc,
+  query, orderBy, where, getDocs, serverTimestamp, Timestamp, getDoc, deleteField,
 } from "firebase/firestore";
 import { db, useTenant, useTenantConfig } from "./TenantContext";
 import { COMIDA_MIN, TIPOS, jornadasDe } from "./asistencia";
 import { FONT_DISPLAY, FONT_BODY } from "./Landing";
 import { etiquetaRol } from "./roles";
+import { MIN_CLAVE, crearClave, normalizar, nombreCompleto } from "./accesos";
 
 // ── Constantes ────────────────────────────────────────────────────────
 const ROLES_DISPONIBLES = ["cajero", "cocinero", "jefe_cocina", "mesero", "contadora", "repartidor", "limpieza", "jefe"];
@@ -289,7 +290,7 @@ function TabEmpleados({ G, colRef, tenantId, empleados }) {
   const filtrados = empleados.filter(e => {
     const matchRol = rolFiltro === "todos" || e.rol === rolFiltro;
     const q = busqueda.trim().toLowerCase();
-    const matchQ = !q || (e.nombre || "").toLowerCase().includes(q) || (e.rol || "").toLowerCase().includes(q);
+    const matchQ = !q || nombreCompleto(e).toLowerCase().includes(q) || (e.rol || "").toLowerCase().includes(q);
     return matchRol && matchQ;
   });
 
@@ -315,7 +316,7 @@ function TabEmpleados({ G, colRef, tenantId, empleados }) {
             {["todos", ...ROLES_DISPONIBLES].map(r => (
               <button key={r} onClick={() => setRolFiltro(r)} style={{
                 padding: "5px 12px", borderRadius: 999, cursor: "pointer", fontSize: 11.5, fontWeight: 700,
-                textTransform: "capitalize", transition: "all .15s", fontFamily: "inherit",
+                transition: "all .15s", fontFamily: "inherit",
                 border: `1.5px solid ${rolFiltro === r ? G.gold : G.divider}`,
                 background: rolFiltro === r ? G.gold : G.cardBg,
                 color: rolFiltro === r ? G.dark : G.textSub,
@@ -356,7 +357,7 @@ function TabEmpleados({ G, colRef, tenantId, empleados }) {
                   <Avatar G={G} nombre={e.nombre} size={42} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <p style={{ margin: 0, fontWeight: 800, color: G.dark, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {e.nombre}
+                      {nombreCompleto(e)}
                     </p>
                     <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 4 }}>
                       <RolBadge rol={e.rol} />
@@ -418,8 +419,9 @@ function TabEmpleados({ G, colRef, tenantId, empleados }) {
 
 function EmpleadoForm({ G, colRef, tenantId, empleado, empleados, onDone }) {
   const [nombre, setNombre]         = useState(empleado?.nombre || "");
-  const [pin, setPin]               = useState(empleado?.pin || "");
-  const [showPin, setShowPin]       = useState(false);
+  const [apellido, setApellido]     = useState(empleado?.apellido || "");
+  const [clave, setClave]           = useState("");
+  const [verClave, setVerClave]     = useState(false);
   const [rol, setRol]               = useState(empleado?.rol || "cajero");
   const [sueldoBase, setSueldo]     = useState(String(empleado?.sueldoBase || ""));
   const [horaEntrada, setHE]        = useState(empleado?.horaEntrada || "08:00");
@@ -437,14 +439,20 @@ function EmpleadoForm({ G, colRef, tenantId, empleado, empleados, onDone }) {
 
   const guardar = async () => {
     if (!nombre.trim()) { alert("El nombre es obligatorio."); return; }
-    if (pin.length !== 4 || isNaN(Number(pin))) { alert("El PIN debe ser exactamente 4 dígitos."); return; }
-    if (empleados.some(x => x.pin === pin && x.id !== empleado?.id)) { alert("Ese PIN ya lo usa otro empleado."); return; }
+    if (!apellido.trim()) { alert("El apellido es obligatorio."); return; }
+    if (!empleado?.id && !clave) { alert("Escribe una contraseña."); return; }
+    if (clave && clave.length < MIN_CLAVE) { alert(`La contraseña necesita al menos ${MIN_CLAVE} caracteres.`); return; }
+    const completo = normalizar(`${nombre} ${apellido}`);
+    if (empleados.some(x => x.id !== empleado?.id && normalizar(nombreCompleto(x)) === completo)) {
+      alert("Ya hay un empleado con ese nombre y apellido."); return;
+    }
     if (!sueldoBase || isNaN(parseFloat(sueldoBase))) { alert("Ingresa el sueldo base."); return; }
     setSaving(true);
     const bonPunVal = parseFloat(bonoPuntualidad) || 0;
     const bonProVal = parseFloat(bonoProduccion) || 0;
     const data = {
-      nombre: nombre.trim(), pin,
+      nombre: nombre.trim(), apellido: apellido.trim(),
+      ...(clave ? crearClave(clave) : {}),
       rol, sueldoBase: parseFloat(sueldoBase),
       horaEntrada, horaSalida, diasDescanso,
       bonoPuntualidad: bonPunVal,
@@ -455,7 +463,7 @@ function EmpleadoForm({ G, colRef, tenantId, empleado, empleados, onDone }) {
     };
     try {
       if (empleado?.id) {
-        await updateDoc(doc(db, "tenants", tenantId, "empleados", empleado.id), data);
+        await updateDoc(doc(db, "tenants", tenantId, "empleados", empleado.id), clave ? { ...data, pin: deleteField() } : data);
       } else {
         await addDoc(colRef("empleados"), { ...data, creadoEn: serverTimestamp() });
       }
@@ -502,34 +510,23 @@ function EmpleadoForm({ G, colRef, tenantId, empleado, empleados, onDone }) {
       <div style={{ padding: 18, display: "flex", flexDirection: "column", gap: 16 }}>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <div>
-            <Label G={G}>Nombre completo</Label>
+            <Label G={G}>Nombre</Label>
             <Input G={G} value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Nombre del empleado" />
           </div>
           <div>
-            <Label G={G}>PIN checador (4 dígitos)</Label>
-            <div style={{ position: "relative" }}>
-              <Input
-                G={G}
-                type={showPin ? "text" : "password"}
-                value={pin}
-                onChange={e => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                placeholder="••••"
-                maxLength={4}
-                inputMode="numeric"
-                style={{ paddingRight: 66 }}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPin(p => !p)}
-                style={{
-                  position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)",
-                  background: G.warmGray, border: "none", borderRadius: 6, cursor: "pointer",
-                  color: G.dark, fontSize: 11, fontWeight: 700, padding: "4px 8px",
-                }}
-              >
-                {showPin ? "Ocultar" : "Ver"}
-              </button>
-            </div>
+            <Label G={G}>Apellido</Label>
+            <Input G={G} value={apellido} onChange={e => setApellido(e.target.value)} placeholder="Apellido" />
+          </div>
+        </div>
+
+        <div>
+          <Label G={G}>{empleado?.passHash ? "Cambiar contraseña (vacío = se conserva)" : "Contraseña"}</Label>
+          <div style={{ display: "flex", gap: 8 }}>
+            <Input G={G} type={verClave ? "text" : "password"} value={clave} autoComplete="new-password"
+              onChange={e => setClave(e.target.value)} placeholder={`Mínimo ${MIN_CLAVE} caracteres`} />
+            <button type="button" onClick={() => setVerClave(v => !v)} style={{ background: G.warmGray, border: "none",
+              borderRadius: 8, cursor: "pointer", color: G.dark, fontSize: 12, fontWeight: 700, padding: "0 12px" }}>
+              {verClave ? "Ocultar" : "Ver"}</button>
           </div>
         </div>
 
@@ -642,6 +639,7 @@ function TabAsistencia({ G, colRef, tenantId, empleados }) {
     const reg = registros.find(r => r.id === editando.id);
     if (!reg) { setEditando(null); return; }
     const [hh, mm] = editando.valor.split(":").map(Number);
+    if (!Number.isFinite(hh) || !Number.isFinite(mm)) { setEditando(null); return; }
     const nueva = reg.creadoEn.toDate();
     nueva.setHours(hh, mm, 0, 0);
     try {
@@ -710,7 +708,7 @@ function TabAsistencia({ G, colRef, tenantId, empleados }) {
     try {
       await addDoc(colRef("asistencia"), {
         empleadoId: empleado.id,
-        empleadoNombre: empleado.nombre,
+        empleadoNombre: nombreCompleto(empleado),
         tipo,
         creadoEn: serverTimestamp(),
         semanaKey: sKey,
@@ -802,7 +800,7 @@ function TabAsistencia({ G, colRef, tenantId, empleados }) {
                     <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
                       <Avatar G={G} nombre={emp.nombre} size={32} />
                       <div>
-                        <p style={{ margin: 0, fontWeight: 700, color: G.dark, fontSize: 13.5 }}>{emp.nombre}</p>
+                        <p style={{ margin: 0, fontWeight: 700, color: G.dark, fontSize: 13.5 }}>{nombreCompleto(emp)}</p>
                         <RolBadge rol={emp.rol} />
                       </div>
                     </div>
@@ -1005,7 +1003,7 @@ function TabAdelantos({ G, colRef, tenantId, empleados }) {
                 }}>
                   <option value="">Selecciona un empleado…</option>
                   {empleados.map(e => (
-                    <option key={e.id} value={e.id}>{e.nombre}</option>
+                    <option key={e.id} value={e.id}>{nombreCompleto(e)}</option>
                   ))}
                 </select>
               </div>
@@ -1233,7 +1231,7 @@ function TabNomina({ G, colRef, tenantId, empleados }) {
 
       return {
         empleadoId: emp.id,
-        nombre: emp.nombre,
+        nombre: nombreCompleto(emp),
         rol: emp.rol,
         sueldoBase,
         diasEsperados,

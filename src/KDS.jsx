@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Checador from "./Checador";
 import Marca from "./Marca";
+import BotonSonido from "./BotonSonido";
 import { onSnapshot, query, where, doc, updateDoc } from "firebase/firestore";
 import { db, useTenant, useTenantConfig } from "./TenantContext";
 import { OrderCard } from "./Admin";
@@ -69,7 +70,8 @@ export default function KDS({ empleado, onLogout, embebido = false }) {
             {nuevos} NUEVO{nuevos > 1 ? "S" : ""}
           </span>
         )}
-        <button onClick={() => setVerChecador(true)} style={{ marginLeft: "auto", background: G.gold, border: "none",
+        <BotonSonido style={{ marginLeft: "auto" }} />
+        <button onClick={() => setVerChecador(true)} style={{ background: G.gold, border: "none",
           borderRadius: 8, color: G.dark, padding: "7px 14px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>
           Checador
         </button>

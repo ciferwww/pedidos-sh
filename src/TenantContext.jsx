@@ -1,4 +1,5 @@
-import { createContext, useContext, useState, useEffect, useRef } from "react";
+import { createContext, useContext, useState, useEffect } from "react";
+import { sonar, desbloquear } from "./sonidos";
 import { initializeApp, getApps } from "firebase/app";
 import {
   getFirestore, collection, doc, onSnapshot, setDoc,
@@ -141,71 +142,11 @@ useEffect(() => {
     }
   };
 
-  // ── Audio Context singleton ───────────────────────────────────────
-  const audioCtxRef = useRef(null);
-  const audioUnlocked = useRef(false);
-
-  const unlockAudio = () => {
-    if (audioUnlocked.current) return;
-    try {
-      audioCtxRef.current = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtxRef.current.state === "suspended") {
-        audioCtxRef.current.resume();
-      }
-      audioUnlocked.current = true;
-    } catch (_) {}
-  };
-
-  const _playTone = (freq, duration, gain = 0.3, type = "sine", startTime = 0) => {
-    const ctx = audioCtxRef.current;
-    if (!ctx) return;
-    const osc = ctx.createOscillator();
-    const gainNode = ctx.createGain();
-    osc.connect(gainNode);
-    gainNode.connect(ctx.destination);
-    osc.type = type;
-    osc.frequency.value = freq;
-    gainNode.gain.setValueAtTime(0, ctx.currentTime + startTime);
-    gainNode.gain.linearRampToValueAtTime(gain, ctx.currentTime + startTime + 0.01);
-    gainNode.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + startTime + duration);
-    osc.start(ctx.currentTime + startTime);
-    osc.stop(ctx.currentTime + startTime + duration + 0.05);
-  };
-
-  /** Satisfying "pop/click" when adding to cart */
-  const playAddToCart = () => _playTone(880, 0.06, 0.25, "sine");
-
-  /** Harmonic bell (Do-Mi) when order is confirmed */
-  const playOrderConfirmed = () => {
-    _playTone(523.25, 0.18, 0.3, "sine", 0);     // Do4
-    _playTone(659.25, 0.22, 0.25, "sine", 0.16); // Mi4
-  };
-
-  const playNewOrderBeep = () => {
-    if (!audioCtxRef.current) return;
-    const ctx = audioCtxRef.current;
-    if (ctx.state === "suspended") ctx.resume();
-    
-    const duration = 3.0;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "square";
-    
-    for (let i = 0; i < duration * 10; i++) {
-      const time = ctx.currentTime + (i * 0.1);
-      osc.frequency.setValueAtTime(i % 2 === 0 ? 600 : 400, time);
-    }
-    
-    gain.gain.setValueAtTime(0, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 0.05);
-    gain.gain.setValueAtTime(0.5, ctx.currentTime + duration - 0.1);
-    gain.gain.linearRampToValueAtTime(0, ctx.currentTime + duration);
-    
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(ctx.currentTime);
-    osc.stop(ctx.currentTime + duration);
-  };
+  // ── Sonidos (ver sonidos.js) ──────────────────────────────────────
+  const unlockAudio = desbloquear;
+  const playAddToCart = () => sonar("agregar");
+  const playOrderConfirmed = () => sonar("confirmado");
+  const playNewOrderBeep = () => sonar("nuevoPedido");
 
   return (
     <TenantContext.Provider value={{
